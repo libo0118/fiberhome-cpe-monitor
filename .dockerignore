@@ -1,0 +1,11 @@
+.git
+.github
+docs
+scripts
+deploy
+*.md
+*.db
+*.db-*
+.env
+*.env
+cpe-monitor
