@@ -38,14 +38,21 @@
 
 ---
 
-## 方式一：Docker Compose 部署（推荐）
+## 方式一：Docker / Podman 部署（推荐）
 
-适用于群晖 DSM、飞牛 fnOS、极空间、软路由（x86_64 / ARM64）或任意 Linux 主机：
+适用于群晖 DSM、飞牛 fnOS、极空间、软路由（`linux/amd64` / `linux/arm64` 双架构预编译镜像，约 18 MB）或任意 Linux 主机：
 
+### Docker Compose
 ```bash
 git clone https://github.com/libo0118/fiberhome-cpe-monitor.git
 cd fiberhome-cpe-monitor
-docker compose up -d --build
+docker compose up -d
+```
+
+### Docker / Podman 单行启动
+```bash
+# 使用 Podman 时把 docker 替换为 podman 即可
+docker run -d --name fiberhome-cpe-monitor   --restart unless-stopped   -p 8090:8090   -v $(pwd)/data:/data   -e TZ=Asia/Shanghai   ghcr.io/libo0118/fiberhome-cpe-monitor:latest
 ```
 
 启动后浏览器打开 `http://<宿主机IP>:8090`，点击 **「立即配置」** 填入 CPE 密码与 PushPlus Token 即可使用。

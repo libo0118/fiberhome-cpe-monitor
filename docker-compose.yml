@@ -1,8 +1,8 @@
 services:
   cpe-monitor:
-    build: .
-    # 启用 GitHub Actions GHCR 自动构建后可改用预编译多架构镜像：
-    # image: ghcr.io/libo0118/fiberhome-cpe-monitor:latest
+    image: ghcr.io/libo0118/fiberhome-cpe-monitor:latest
+    # 如需本地自行编译，可取消下面 build 注释并执行 docker compose up -d --build
+    # build: .
     container_name: fiberhome-cpe-monitor
     restart: unless-stopped
     ports:
