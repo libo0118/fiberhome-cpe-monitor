@@ -1281,7 +1281,15 @@
 
       // Right Col: Wi-Fi + Traffic + SIM
       const wifiBands = snap.wifi_bands || [];
-      document.getElementById('wifi-steer-badge').textContent = snap.wifi_band_steer ? '双频合一' : '独立双频';
+      const anyWifiOn = wifiBands.some(w => w.enabled);
+      const steerBadge = document.getElementById('wifi-steer-badge');
+      if (wifiBands.length && !anyWifiOn) {
+        steerBadge.className = 'mf-badge-sm muted';
+        steerBadge.textContent = '已关闭';
+      } else {
+        steerBadge.className = 'mf-badge-sm ' + (anyWifiOn ? 'ok' : 'muted');
+        steerBadge.textContent = snap.wifi_band_steer ? '双频合一' : '独立双频';
+      }
       document.getElementById('wifi-list').innerHTML = wifiBands.length ? wifiBands.map(w => `
         <div class="mf-wifi-item">
           <div style="min-width:0;">

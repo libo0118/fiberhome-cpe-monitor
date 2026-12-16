@@ -876,8 +876,10 @@ func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
 		"SSID1En":         "WiFi.SSID.1.Enable",
 		"SSID5":           "WiFi.SSID.5.SSID",
 		"SSID5En":         "WiFi.SSID.5.Enable",
+		"Radio1En":        "WiFi.Radio.1.Enable",
 		"Radio1BW":        "WiFi.Radio.1.OperatingChannelBandwidth",
 		"Radio1Ch":        "WiFi.Radio.1.Channel",
+		"Radio2En":        "WiFi.Radio.2.Enable",
 		"Radio2BW":        "WiFi.Radio.2.OperatingChannelBandwidth",
 		"Radio2Ch":        "WiFi.Radio.2.Channel",
 		"WAN1Status":      "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.ConnectionStatus",
@@ -913,11 +915,13 @@ func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
 		snap.WANDNS = cleanVal(g4["WAN1DNS"])
 		snap.WANIPv6DNS = cleanVal(g4["WAN1IPv6DNS"])
 		snap.WiFiBandSteer = g4["WifiBandSteer"] == "1"
+		radio1On := g4["Radio1En"] == "1" || (g4["Radio1En"] == "" && g4["SSID1En"] == "1")
+		radio2On := g4["Radio2En"] == "1" || (g4["Radio2En"] == "" && g4["SSID5En"] == "1")
 		if cleanVal(g4["SSID1"]) != "" {
 			snap.WiFiBands = append(snap.WiFiBands, WiFiBandInfo{
 				Band:      "2.4G",
 				SSID:      cleanVal(g4["SSID1"]),
-				Enabled:   g4["SSID1En"] == "1",
+				Enabled:   radio1On && g4["SSID1En"] != "0",
 				Bandwidth: cleanVal(g4["Radio1BW"]),
 				Channel:   cleanVal(g4["Radio1Ch"]),
 			})
@@ -926,7 +930,7 @@ func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
 			snap.WiFiBands = append(snap.WiFiBands, WiFiBandInfo{
 				Band:      "5G",
 				SSID:      cleanVal(g4["SSID5"]),
-				Enabled:   g4["SSID5En"] == "1",
+				Enabled:   radio2On && g4["SSID5En"] != "0",
 				Bandwidth: cleanVal(g4["Radio2BW"]),
 				Channel:   cleanVal(g4["Radio2Ch"]),
 			})
