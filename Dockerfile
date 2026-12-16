@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM --platform=$BUILDPLATFORM golang:alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1-bookworm AS builder
 
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
@@ -16,6 +16,10 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w" -o /out/cpe-monitor .
 
 FROM alpine:3.21
+
+LABEL org.opencontainers.image.source="https://github.com/libo0118/fiberhome-cpe-monitor" \
+      org.opencontainers.image.description="Lightweight Go dashboard, multi-SIM traffic ledger & PushPlus OTP forwarder for FiberHome 5G CPE (LG6851F)" \
+      org.opencontainers.image.licenses="MIT"
 
 RUN apk add --no-cache ca-certificates tzdata \
     && mkdir -p /data
