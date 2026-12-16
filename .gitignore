@@ -1,0 +1,12 @@
+# Build outputs
+/cpe-monitor
+/dist/
+*.exe
+*.out
+
+# Local secrets & runtime data
+.env
+*.env
+*.db
+*.db-wal
+*.db-shm

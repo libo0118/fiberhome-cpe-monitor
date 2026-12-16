@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>烽火 5G CPE · 监控与短信</title>
+  <style>
+    .mf-page {
+      --mf-bg: #f4f6f9;
+      --mf-card: #ffffff;
+      --mf-card-subtle: #f6f8fa;
+      --mf-ink: #1f2328;
+      --mf-muted: #6e7781;
+      --mf-border: #e6eaf0;
+      --mf-border-soft: #eef1f5;
+      --mf-shadow: 0 2px 10px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
+      --mf-accent: #18a3ba;
+      --mf-down: #e67e22;
+      --mf-up: #18a3ba;
+      --mf-warn: #d48806;
+      --mf-danger: #e5484d;
+      --mf-ok-bg: #e7f8ee;
+      --mf-ok-fg: #1d8f4c;
+      --mf-warn-bg: #fff5d6;
+      --mf-warn-fg: #9a6700;
+      --mf-danger-bg: #ffebec;
+      --mf-danger-fg: #cf222e;
+      --mf-muted-bg: #f1f3f6;
+      --mf-muted-fg: #59636e;
+      --mf-info-bg: #e6f6fa;
+      --mf-info-fg: #117a8c;
+      --mf-primary: #2c2f34;
+      --mf-primary-fg: #ffffff;
+      --mf-hover: #f8fafc;
+      --mf-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+      min-height: 100vh;
+      background: var(--mf-bg);
+      color: var(--mf-ink);
+      font: 14px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    html[data-darkmode="true"] .mf-page {
+      --mf-bg: #141619;
+      --mf-card: #1d2025;
+      --mf-card-subtle: #252931;
+      --mf-ink: #eef1f5;
+      --mf-muted: #98a2b3;
+      --mf-border: #2c313b;
+      --mf-border-soft: #252a33;
+      --mf-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
+      --mf-accent: #3ccae0;
+      --mf-down: #f39c4b;
+      --mf-up: #3ccae0;
+      --mf-warn: #f5c451;
+      --mf-danger: #ff6b72;
+      --mf-ok-bg: rgba(44, 200, 109, 0.14);
+      --mf-ok-fg: #52dc8b;
+      --mf-warn-bg: rgba(245, 196, 81, 0.15);
+      --mf-warn-fg: #f5cd64;
+      --mf-danger-bg: rgba(255, 107, 114, 0.16);
+      --mf-danger-fg: #ff858b;
+      --mf-muted-bg: rgba(152, 162, 179, 0.13);
+      --mf-muted-fg: #a6b0bf;
+      --mf-info-bg: rgba(60, 202, 224, 0.14);
+      --mf-info-fg: #58d5e8;
+      --mf-primary: #3a3f4a;
+      --mf-primary-fg: #f4f6f9;
+      --mf-hover: #232730;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; padding: 0; background: #f4f6f9; }
+    html[data-darkmode="true"] body { background: #141619; }
+
+    .mf-wrap { max-width: 1360px; margin: 0 auto; padding: 20px 22px 36px; }
+    .mf-ico { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+    .mf-mono { font-family: var(--mf-mono); }
+
+    .mf-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; flex-wrap: wrap; }
+    .mf-top-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+    .mf-model { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; color: var(--mf-ink); margin: 0; }
+    .mf-pill-tag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(24, 163, 186, 0.26); background: var(--mf-info-bg); color: var(--mf-info-fg); font-size: 12px; font-weight: 600; line-height: 1.45; white-space: nowrap; }
+    .mf-top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .mf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--mf-card); color: var(--mf-ink); border: 1px solid var(--mf-border); border-radius: 10px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; line-height: 1.3; transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease; white-space: nowrap; text-decoration: none; }
+    .mf-btn:hover:not(:disabled) { background: var(--mf-card-subtle); }
+    .mf-btn:active { transform: translateY(0.5px); }
+    .mf-btn:disabled { opacity: 0.55; cursor: wait; }
+    .mf-btn .mf-ico { width: 14px; height: 14px; }
+    .mf-btn-icon { padding: 6px 8px; }
+    .mf-btn-primary { background: var(--mf-primary); color: var(--mf-primary-fg); border-color: transparent; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12); }
+    .mf-btn-primary:hover:not(:disabled) { background: var(--mf-primary); filter: brightness(1.08); }
+    .mf-btn-xs { padding: 4px 10px; font-size: 12px; border-radius: 8px; gap: 4px; }
+    .mf-btn-xs .mf-ico { width: 13px; height: 13px; }
+    .is-spinning .mf-ico { animation: mf-spin 0.8s linear infinite; }
+    @keyframes mf-spin { to { transform: rotate(360deg); } }
+
+    .mf-status { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px; padding: 10px 16px; background: var(--mf-ok-bg); color: var(--mf-ok-fg); border-radius: 12px; margin-bottom: 16px; font-size: 13px; }
+    .mf-status.is-warn { background: var(--mf-warn-bg); color: var(--mf-warn-fg); }
+    .mf-status.is-down { background: var(--mf-danger-bg); color: var(--mf-danger-fg); }
+    .mf-status-group { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+    .mf-status-item { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; }
+    .mf-status-sep { width: 1px; height: 13px; background: currentColor; opacity: 0.22; }
+    .mf-pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #25b865; box-shadow: 0 0 0 3px rgba(37, 184, 101, 0.22); flex: none; }
+    .mf-status.is-warn .mf-pulse-dot { background: var(--mf-warn); box-shadow: 0 0 0 3px rgba(212, 136, 6, 0.22); }
+    .mf-status.is-down .mf-pulse-dot { background: var(--mf-danger); box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.22); }
+    .mf-status-link { border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 2px 6px; border-radius: 6px; opacity: 0.88; text-decoration: underline; text-underline-offset: 3px; }
+    .mf-status-link:hover { opacity: 1; }
+
+    .mf-setup-box { background: var(--mf-card); border: 1px solid var(--mf-border); border-radius: 14px; padding: 14px 18px; margin-bottom: 16px; box-shadow: var(--mf-shadow); display: none; }
+    .mf-setup-box.is-show { display: block; }
+    .mf-setup-cmd { margin-top: 8px; padding: 9px 12px; border-radius: 10px; background: var(--mf-card-subtle); border: 1px solid var(--mf-border); font-family: var(--mf-mono); font-size: 12.5px; display: flex; align-items: center; justify-content: space-between; gap: 10px; overflow-x: auto; }
+
+    .mf-card { background: var(--mf-card); border: 1px solid var(--mf-border); border-radius: 16px; padding: 18px 20px; box-shadow: var(--mf-shadow); min-width: 0; }
+    .mf-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .mf-card-title-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+    .mf-card h3 { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.3; color: var(--mf-ink); }
+    .mf-card-ico { width: 17px; height: 17px; color: var(--mf-ink); opacity: 0.82; }
+    .mf-title-sub { font-size: 12px; color: var(--mf-muted); padding-left: 8px; border-left: 1px solid var(--mf-border); }
+
+    .mf-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .mf-kpi { display: flex; flex-direction: column; justify-content: space-between; padding: 16px 18px; min-height: 122px; }
+    .mf-kpi-head { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+    .mf-kpi-ico { width: 15px; height: 15px; color: var(--mf-muted); }
+    .mf-kpi-ico.is-down { color: var(--mf-down); }
+    .mf-kpi-ico.is-up { color: var(--mf-up); }
+    .mf-kpi-title { font-size: 13px; font-weight: 600; color: var(--mf-ink); }
+    .mf-kpi-sub { margin-left: auto; font-size: 12px; color: var(--mf-muted); }
+    .mf-kpi-val { display: flex; align-items: baseline; gap: 5px; margin: 2px 0 9px; min-height: 34px; }
+    .mf-kpi-num { font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -0.6px; color: var(--mf-ink); }
+    .mf-kpi-num.is-down { color: var(--mf-down); }
+    .mf-kpi-num.is-up { color: var(--mf-up); }
+    .mf-kpi-unit { font-size: 13px; font-weight: 500; color: var(--mf-muted); }
+    .mf-bar-row { display: flex; align-items: center; gap: 10px; }
+    .mf-bar-track { flex: 1; height: 6px; border-radius: 999px; background: var(--mf-muted-bg); overflow: hidden; }
+    .mf-bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+    .mf-bar-down { background: var(--mf-down); }
+    .mf-bar-up { background: var(--mf-up); }
+    .mf-bar-pct { font-size: 12px; color: var(--mf-muted); white-space: nowrap; }
+    .mf-kpi-foot { font-size: 12px; color: var(--mf-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .mf-badge-sm { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+    .mf-badge-sm.ok { background: var(--mf-ok-bg); color: var(--mf-ok-fg); }
+    .mf-badge-sm.warn { background: var(--mf-warn-bg); color: var(--mf-warn-fg); }
+    .mf-badge-sm.danger { background: var(--mf-danger-bg); color: var(--mf-danger-fg); }
+    .mf-badge-sm.info { background: var(--mf-info-bg); color: var(--mf-info-fg); }
+    .mf-badge-sm.muted { background: var(--mf-muted-bg); color: var(--mf-muted-fg); }
+
+    .mf-grid { display: grid; grid-template-columns: minmax(0, 1.82fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+    .mf-col-left, .mf-col-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+    .mf-seg { display: inline-flex; padding: 3px; background: var(--mf-card-subtle); border: 1px solid var(--mf-border); border-radius: 10px; gap: 2px; }
+    .mf-seg-btn { border: 0; background: transparent; color: var(--mf-muted); font: inherit; font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 7px; cursor: pointer; transition: background 0.14s ease, color 0.14s ease; white-space: nowrap; }
+    .mf-seg-btn.is-active { background: var(--mf-primary); color: var(--mf-primary-fg); font-weight: 600; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15); }
+
+    .mf-chart-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .mf-legend-pair { display: inline-flex; align-items: center; gap: 12px; font-size: 12px; color: var(--mf-muted); }
+    .mf-legend-chip { display: inline-flex; align-items: center; gap: 5px; }
+    .mf-line-mark { display: inline-block; width: 12px; height: 2.5px; border-radius: 2px; }
+    .mf-line-mark.down { background: var(--mf-down); }
+    .mf-line-mark.up { background: var(--mf-up); }
+    .mf-chart-wrap { position: relative; width: 100%; }
+    .mf-chart-svg { width: 100%; height: 206px; display: block; user-select: none; }
+    .mf-chart-empty { height: 196px; display: flex; align-items: center; justify-content: center; color: var(--mf-muted); font-size: 13px; border: 1px dashed var(--mf-border); border-radius: 12px; background: var(--mf-card-subtle); padding: 0 16px; text-align: center; }
+    .mf-chart-tip { position: absolute; top: 12px; pointer-events: none; background: var(--mf-card); border: 1px solid var(--mf-border); border-radius: 10px; padding: 8px 11px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12); font-size: 12px; min-width: 152px; z-index: 10; display: none; }
+    .mf-tip-time { font-size: 12px; color: var(--mf-muted); margin-bottom: 4px; font-weight: 600; }
+    .mf-tip-row { display: flex; align-items: center; gap: 6px; line-height: 1.65; }
+    .mf-tip-row strong { margin-left: auto; font-weight: 650; font-family: var(--mf-mono); }
+    .mf-tip-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+
+    .mf-sms-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .mf-input { background: var(--mf-card-subtle); border: 1px solid var(--mf-border); color: var(--mf-ink); border-radius: 9px; padding: 5px 10px; font: inherit; font-size: 12px; outline: none; width: 184px; transition: border-color 0.14s ease, background 0.14s ease; }
+    .mf-input::placeholder { color: var(--mf-muted); }
+    .mf-input:focus { border-color: var(--mf-accent); background: var(--mf-card); }
+    .mf-sms-list { display: flex; flex-direction: column; }
+    .mf-sms-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 6px; border-bottom: 1px solid var(--mf-border-soft); transition: background 0.12s ease; border-radius: 10px; }
+    .mf-sms-row:last-child { border-bottom: 0; }
+    .mf-sms-row:hover { background: var(--mf-hover); }
+    .mf-row-icon { width: 34px; height: 34px; border-radius: 10px; background: var(--mf-card-subtle); border: 1px solid var(--mf-border-soft); display: flex; align-items: center; justify-content: center; color: var(--mf-muted); flex: none; margin-top: 1px; }
+    .mf-row-icon.is-otp { background: var(--mf-info-bg); border-color: transparent; color: var(--mf-info-fg); }
+    .mf-sms-main { flex: 1; min-width: 0; }
+    .mf-sms-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 3px; }
+    .mf-sms-sender { font-size: 13.5px; font-weight: 600; color: var(--mf-ink); }
+    .mf-sms-phone { font-size: 12px; color: var(--mf-muted); font-family: var(--mf-mono); }
+    .mf-sms-body { font-size: 13px; color: var(--mf-ink); line-height: 1.55; margin: 0; word-break: break-word; }
+    .mf-sms-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 5px; font-size: 12px; color: var(--mf-muted); }
+    .mf-push-title { font-family: var(--mf-mono); color: var(--mf-muted-fg); background: var(--mf-card-subtle); padding: 1px 6px; border-radius: 5px; }
+    .mf-sms-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; margin-left: 6px; }
+    .mf-otp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--mf-border); background: var(--mf-card); color: var(--mf-ink); font-family: var(--mf-mono); font-size: 13px; font-weight: 700; letter-spacing: 0.4px; cursor: pointer; transition: background 0.12s ease, border-color 0.12s ease; }
+    .mf-otp-chip:hover { border-color: var(--mf-accent); background: var(--mf-info-bg); color: var(--mf-info-fg); }
+
+    .mf-pager { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--mf-border-soft); font-size: 12px; color: var(--mf-muted); }
+    .mf-pager-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .mf-pager-nav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .mf-select { background: var(--mf-card-subtle); border: 1px solid var(--mf-border); color: var(--mf-ink); border-radius: 8px; padding: 3px 8px; font: inherit; font-size: 12px; cursor: pointer; outline: none; }
+    .mf-page-btn { min-width: 28px; height: 28px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--mf-border); background: var(--mf-card); color: var(--mf-ink); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background 0.12s ease; }
+    .mf-page-btn:hover:not(:disabled):not(.is-active) { background: var(--mf-card-subtle); }
+    .mf-page-btn.is-active { background: var(--mf-primary); color: var(--mf-primary-fg); border-color: transparent; font-weight: 600; }
+    .mf-page-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .mf-page-dots { padding: 0 4px; color: var(--mf-muted); user-select: none; }
+
+    .mf-otp-spotlight { background: var(--mf-card-subtle); border: 1px solid var(--mf-border); border-radius: 12px; padding: 14px 15px; }
+    .mf-otp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .mf-otp-big-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 10px; }
+    .mf-otp-code-big { font-family: var(--mf-mono); font-size: 30px; font-weight: 750; letter-spacing: 2px; line-height: 1.1; color: var(--mf-ink); }
+    .mf-otp-preview-box { padding: 8px 10px; border-radius: 8px; background: var(--mf-card); border: 1px solid var(--mf-border-soft); font-size: 12px; color: var(--mf-muted); line-height: 1.5; word-break: break-word; }
+    .mf-otp-preview-title { font-weight: 650; color: var(--mf-ink); margin-bottom: 2px; }
+
+    .mf-kv-list { display: flex; flex-direction: column; }
+    .mf-kv-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--mf-border-soft); font-size: 13px; }
+    .mf-kv-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .mf-kv-row:first-child { padding-top: 0; }
+    .mf-kv-k { color: var(--mf-muted); white-space: nowrap; }
+    .mf-kv-v { color: var(--mf-ink); font-weight: 550; text-align: right; word-break: break-all; }
+
+    .mf-table-wrap { width: 100%; overflow-x: auto; }
+    .mf-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+    .mf-table th { color: var(--mf-muted); font-weight: 500; font-size: 12px; padding: 0 10px 9px 0; border-bottom: 1px solid var(--mf-border); white-space: nowrap; }
+    .mf-table td { padding: 10px 10px 10px 0; border-bottom: 1px solid var(--mf-border-soft); white-space: nowrap; }
+    .mf-table tr:last-child td { border-bottom: 0; padding-bottom: 2px; }
+    .mf-table tbody tr:hover td { background: var(--mf-hover); }
+
+    .mf-modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.42); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
+    .mf-modal-bg.is-open { display: flex; }
+    .mf-modal { width: min(420px, 94vw); background: var(--mf-card); border: 1px solid var(--mf-border); border-radius: 16px; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.22); overflow: hidden; }
+    .mf-modal-body { padding: 20px 22px 16px; }
+    .mf-modal-body h4 { margin: 0 0 8px; font-size: 15px; font-weight: 650; color: var(--mf-ink); }
+    .mf-modal-body p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--mf-muted); }
+    .mf-modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 22px 16px; border-top: 1px solid var(--mf-border); background: var(--mf-card-subtle); }
+
+    .mf-toast { position: fixed; right: 20px; bottom: 20px; z-index: 1000; background: var(--mf-primary); color: var(--mf-primary-fg); padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 500; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; max-width: 90vw; }
+    .mf-toast.is-show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 1024px) {
+      .mf-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .mf-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .mf-wrap { padding: 14px 14px 28px; }
+      .mf-metrics { grid-template-columns: 1fr 1fr; gap: 10px; }
+      .mf-kpi { padding: 14px; min-height: 112px; }
+      .mf-kpi-num { font-size: 24px; }
+      .mf-card { padding: 15px; border-radius: 14px; }
+      .mf-input { width: 100%; }
+      .mf-sms-row { flex-direction: column; gap: 8px; }
+      .mf-sms-right { flex-direction: row; align-items: center; margin-left: 0; width: 100%; justify-content: space-between; }
+    }
+  </style>
+</head>
+<body>
+  <div class="mf-page">
+    <div class="mf-wrap">
+
+      <div class="mf-top">
+        <div class="mf-top-left">
+          <h1 id="hdr-model" class="mf-model">烽火 LG6851F</h1>
+          <span id="hdr-band-pill" class="mf-pill-tag">5G CPE</span>
+          <a id="hdr-cpe-link" href="http://192.168.8.1" target="_blank" rel="noopener" class="mf-btn mf-btn-xs" title="打开原厂管理后台">原厂后台 ↗</a>
+        </div>
+        <div class="mf-top-actions">
+          <button class="mf-btn mf-btn-icon" onclick="toggleDarkMode()" title="切换日间 / 夜间模式">
+            <svg id="theme-ico" class="mf-ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+          </button>
+          <button class="mf-btn" onclick="openReconnectModal()">
+            <svg class="mf-ico" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 014-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 01-4 4H3"/></svg>
+            重拨换 IP
+          </button>
+          <button id="btn-refresh" class="mf-btn mf-btn-primary" onclick="doRefresh()">
+            <svg class="mf-ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            刷新
+          </button>
+        </div>
+      </div>
+
+      <div id="status-banner" class="mf-status">
+        <div class="mf-status-group" id="status-items">
+          <span class="mf-status-item"><span class="mf-pulse-dot"></span><span>正在连接 CPE…</span></span>
+        </div>
+        <button class="mf-status-link" id="btn-status-action" style="display:none"></button>
+      </div>
+
+      <div id="setup-box" class="mf-setup-box">
+        <div style="font-weight:600;font-size:14px;">尚未配置 CPE 登录凭据</div>
+        <div style="font-size:12.5px;color:var(--mf-muted);margin-top:3px;">请在本地终端执行以下命令交互录入 CPE 账号密码与 PushPlus Token（写入 0600 权限配置文件后自动生效）：</div>
+        <div class="mf-setup-cmd">
+          <span id="setup-cmd-text">sudo /usr/local/bin/init-cpe-monitor</span>
+          <button class="mf-btn mf-btn-xs" onclick="copyText(document.getElementById('setup-cmd-text').textContent)">复制命令</button>
+        </div>
+      </div>
+
+      <div class="mf-metrics">
+        <div class="mf-card mf-kpi">
+          <div class="mf-kpi-head">
+            <svg class="mf-ico mf-kpi-ico is-down" viewBox="0 0 24 24"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 20V4"/></svg>
+            <span class="mf-kpi-title">RSRP 信号强度</span>
+            <span id="kpi-rsrp-grade" class="mf-kpi-sub">—</span>
+          </div>
+          <div class="mf-kpi-val">
+            <span id="kpi-rsrp" class="mf-kpi-num is-down">—</span>
+            <span class="mf-kpi-unit">dBm</span>
+          </div>
+          <div class="mf-bar-row">
+            <div class="mf-bar-track"><div id="bar-rsrp" class="mf-bar-fill mf-bar-down" style="width:0%"></div></div>
+            <span id="pct-rsrp" class="mf-bar-pct">—</span>
+          </div>
+        </div>
+
+        <div class="mf-card mf-kpi">
+          <div class="mf-kpi-head">
+            <svg class="mf-ico mf-kpi-ico is-up" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            <span class="mf-kpi-title">SINR 信噪比</span>
+            <span id="kpi-sinr-grade" class="mf-kpi-sub">—</span>
+          </div>
+          <div class="mf-kpi-val">
+            <span id="kpi-sinr" class="mf-kpi-num is-up">—</span>
+            <span class="mf-kpi-unit">dB</span>
+          </div>
+          <div class="mf-bar-row">
+            <div class="mf-bar-track"><div id="bar-sinr" class="mf-bar-fill mf-bar-up" style="width:0%"></div></div>
+            <span id="pct-sinr" class="mf-bar-pct">—</span>
+          </div>
+        </div>
+
+        <div class="mf-card mf-kpi">
+          <div class="mf-kpi-head">
+            <svg class="mf-ico mf-kpi-ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>
+            <span class="mf-kpi-title">信道质量 CQI</span>
+            <span id="kpi-band-pci" class="mf-kpi-sub">—</span>
+          </div>
+          <div class="mf-kpi-val">
+            <span id="kpi-cqi" class="mf-kpi-num">—</span>
+            <span class="mf-kpi-unit">/ 15</span>
+          </div>
+          <div id="kpi-mimo-foot" class="mf-kpi-foot">—</div>
+        </div>
+
+        <div class="mf-card mf-kpi">
+          <div class="mf-kpi-head">
+            <svg class="mf-ico mf-kpi-ico" viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+            <span class="mf-kpi-title">短信存档与推送</span>
+            <span id="kpi-push-badge" class="mf-badge-sm muted">—</span>
+          </div>
+          <div class="mf-kpi-val">
+            <span id="kpi-sms-total" class="mf-kpi-num">0</span>
+            <span class="mf-kpi-unit">条本地存档</span>
+          </div>
+          <div id="kpi-sms-foot" class="mf-kpi-foot">今日收到 0 条验证码</div>
+        </div>
+      </div>
+
+      <div class="mf-grid">
+        <div class="mf-col-left">
+
+          <div class="mf-card">
+            <div class="mf-card-head">
+              <div class="mf-card-title-left">
+                <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>
+                <h3>射频信号趋势</h3>
+                <span class="mf-title-sub">本地 SQLite 留存 7 天</span>
+              </div>
+              <div class="mf-chart-tools">
+                <div class="mf-legend-pair">
+                  <span class="mf-legend-chip"><span class="mf-line-mark down"></span>RSRP (dBm)</span>
+                  <span class="mf-legend-chip"><span class="mf-line-mark up"></span>SINR (dB)</span>
+                </div>
+                <div class="mf-seg">
+                  <button class="mf-seg-btn is-active" data-range="1h" onclick="setRange('1h')">1小时</button>
+                  <button class="mf-seg-btn" data-range="6h" onclick="setRange('6h')">6小时</button>
+                  <button class="mf-seg-btn" data-range="24h" onclick="setRange('24h')">24小时</button>
+                  <button class="mf-seg-btn" data-range="7d" onclick="setRange('7d')">7天</button>
+                </div>
+              </div>
+            </div>
+            <div class="mf-chart-wrap" id="chart-wrap">
+              <div id="chart-empty" class="mf-chart-empty">正在累计射频采样点…</div>
+              <svg id="chart-svg" class="mf-chart-svg" viewBox="0 0 760 206" preserveAspectRatio="none" style="display:none"></svg>
+              <div id="chart-tip" class="mf-chart-tip"></div>
+            </div>
+          </div>
+
+          <div class="mf-card">
+            <div class="mf-card-head">
+              <div class="mf-card-title-left">
+                <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+                <h3>短信历史</h3>
+                <div class="mf-seg" style="margin-left:4px;">
+                  <button class="mf-seg-btn is-active" data-sms="all" onclick="setSmsFilter('all')">全部 <span id="cnt-all">0</span></button>
+                  <button class="mf-seg-btn" data-sms="otp" onclick="setSmsFilter('otp')">验证码 <span id="cnt-otp">0</span></button>
+                  <button class="mf-seg-btn" data-sms="notice" onclick="setSmsFilter('notice')">通知 <span id="cnt-notice">0</span></button>
+                </div>
+              </div>
+              <div class="mf-sms-toolbar">
+                <input id="sms-search" class="mf-input" type="text" placeholder="搜索号码、发件方或内容" oninput="debouncedLoadSms()" />
+                <button class="mf-btn mf-btn-xs" onclick="doTestPush()">
+                  <svg class="mf-ico" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                  测试推送
+                </button>
+              </div>
+            </div>
+            <div id="sms-list" class="mf-sms-list"></div>
+            <div id="sms-pager" class="mf-pager" style="display:none">
+              <div class="mf-pager-left">
+                <span id="sms-pager-info" class="mf-mono"></span>
+                <select id="sms-page-size" class="mf-select" onchange="changePageSize(this.value)">
+                  <option value="10" selected>10 条/页</option>
+                  <option value="20">20 条/页</option>
+                  <option value="50">50 条/页</option>
+                </select>
+              </div>
+              <div id="sms-pager-nav" class="mf-pager-nav"></div>
+            </div>
+          </div>
+
+          <div class="mf-card">
+            <div class="mf-card-head">
+              <div class="mf-card-title-left">
+                <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 010 8.49m-8.48-.01a6 6 0 010-8.49m11.31-2.82a10 10 0 010 14.14m-14.14 0a10 10 0 010-14.14"/></svg>
+                <h3>基站与载波信息</h3>
+              </div>
+              <div class="mf-seg">
+                <button class="mf-seg-btn is-active" data-cell="ca" onclick="setCellTab('ca')">载波聚合 <span id="cnt-ca">0</span></button>
+                <button class="mf-seg-btn" data-cell="nb" onclick="setCellTab('nb')">周边邻区 <span id="cnt-nb">0</span></button>
+              </div>
+            </div>
+            <div id="panel-ca" class="mf-table-wrap"></div>
+            <div id="panel-nb" class="mf-table-wrap" style="display:none;"></div>
+          </div>
+
+        </div>
+
+        <div class="mf-col-right">
+
+          <div class="mf-card">
+            <div class="mf-card-head">
+              <div class="mf-card-title-left">
+                <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                <h3>最新验证码</h3>
+              </div>
+              <span id="otp-spot-badge" class="mf-badge-sm muted">暂无</span>
+            </div>
+            <div id="otp-spot-body">
+              <div style="padding:18px 0;text-align:center;color:var(--mf-muted);font-size:13px;">尚未收到验证码短信</div>
+            </div>
+          </div>
+
+          <div class="mf-card">
+            <div class="mf-card-head">
+              <div class="mf-card-title-left">
+                <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0114.08 0M8.53 16.11a6 6 0 016.95 0M12 20h.01"/></svg>
+                <h3>射频与签约参数</h3>
+              </div>
+              <span id="rf-mode-badge" class="mf-badge-sm info">—</span>
+            </div>
+            <div id="kv-rf" class="mf-kv-list"></div>
+          </div>
+
+          <div class="mf-card">
+            <div class="mf-card-head">
+              <div class="mf-card-title-left">
+                <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 12h.01M10 12h.01M14 12h4"/></svg>
+                <h3>流量、锁频与设备</h3>
+              </div>
+              <span class="mf-badge-sm muted">Go 单二进制</span>
+            </div>
+            <div id="kv-dev" class="mf-kv-list"></div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div id="reconnect-modal" class="mf-modal-bg" onclick="if(event.target===this) closeReconnectModal()">
+    <div class="mf-modal">
+      <div class="mf-modal-body">
+        <h4>确认重拨移动 5G 更换出口 IP？</h4>
+        <p>将通过飞行模式开关通知 CPE 断开并重新拨号，期间断网约 8–15 秒，用于快速绕开跨网异常出口 IP。锁频设置不受影响。</p>
+      </div>
+      <div class="mf-modal-foot">
+        <button class="mf-btn" onclick="closeReconnectModal()">取消</button>
+        <button id="btn-confirm-reconnect" class="mf-btn mf-btn-primary" onclick="doReconnect()">确认重拨</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="mf-toast"></div>
+
+  <script>
+    let smsFilter = 'all';
+    let smsPage = 1;
+    let smsPageSize = 10;
+    let smsTotalPages = 1;
+    let curRange = '1h';
+    let curCellTab = 'ca';
+    let lastHistory = [];
+    let yieldEndUnix = 0;
+    let searchTimer = null;
+    let dark = localStorage.getItem('mf_darkmode') === 'true';
+
+    function applyTheme() {
+      document.documentElement.setAttribute('data-darkmode', dark ? 'true' : 'false');
+      document.getElementById('theme-ico').innerHTML = dark
+        ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>'
+        : '<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>';
+      if (lastHistory.length) renderChart(lastHistory);
+    }
+
+    function toggleDarkMode() {
+      dark = !dark;
+      localStorage.setItem('mf_darkmode', dark ? 'true' : 'false');
+      applyTheme();
+    }
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function fmtBytes(b) {
+      b = Number(b || 0);
+      if (!b) return '0 B';
+      const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+      let i = 0;
+      while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+      return (i >= 2 ? b.toFixed(2) : b.toFixed(0)) + ' ' + u[i];
+    }
+
+    function fmtAmbr(v) {
+      if (!v) return '—';
+      const s = String(v).trim();
+      if (/[a-zA-Z]/.test(s)) return s;
+      const n = Number(s);
+      if (!n || isNaN(n)) return s;
+      if (n >= 1024) return Math.round(n / 1024) + ' Mbps';
+      return n + ' Kbps';
+    }
+
+    function fmtBandList(v, isNR) {
+      if (!v) return '';
+      return String(v).split(/[,;\s]+/).filter(Boolean).map(x => {
+        const up = x.toUpperCase();
+        if (up.startsWith('N') || up.startsWith('B')) return up;
+        return (isNR ? 'N' : 'B') + up;
+      }).join(' / ');
+    }
+
+    function fmtTxPower(v) {
+      if (!v) return '—';
+      const s = String(v).trim();
+      return /dbm/i.test(s) ? s : s + ' dBm';
+    }
+
+    function fmtUptime(sec) {
+      sec = Number(sec || 0);
+      if (!sec) return '—';
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      if (d > 0) return `${d}天 ${h}小时`;
+      if (h > 0) return `${h}小时 ${m}分`;
+      return `${m}分钟`;
+    }
+
+    function fmtRemain(sec) {
+      sec = Math.max(0, Math.floor(sec));
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function rsrpGrade(v) {
+      if (v >= -80) return ['极佳', Math.min(100, Math.max(85, Math.round((v + 120) / 0.72)))];
+      if (v >= -90) return ['良好', Math.round((v + 120) / 0.78)];
+      if (v >= -105) return ['一般', Math.round((v + 125) / 0.85)];
+      return ['较弱', Math.max(10, Math.round((v + 135) / 1.0))];
+    }
+
+    function sinrGrade(v) {
+      if (v >= 20) return ['纯净', Math.min(100, Math.round((v + 5) * 2.6))];
+      if (v >= 13) return ['良好', Math.round((v + 5) * 2.8)];
+      if (v >= 3) return ['一般', Math.round((v + 5) * 3.0)];
+      return ['干扰', Math.max(8, Math.round((v + 12) * 2.0))];
+    }
+
+    function pushBadgeHTML(p, err) {
+      if (p === 1) return '<span class="mf-badge-sm ok">微信已推</span>';
+      if (p === 2) return '<span class="mf-badge-sm muted">历史存档</span>';
+      if (p === -1) return `<span class="mf-badge-sm danger" title="${esc(err || '')}">推送失败</span>`;
+      return '<span class="mf-badge-sm warn">未推送</span>';
+    }
+
+    async function loadOverview() {
+      try {
+        const res = await fetch('/api/overview');
+        const d = await res.json();
+        renderOverview(d);
+      } catch (e) { console.error(e); }
+    }
+
+    function renderOverview(d) {
+      const snap = d.snapshot || {};
+      const stats = d.sms_stats || {};
+
+      document.getElementById('hdr-model').textContent = '烽火 ' + (snap.model_name || 'LG6851F');
+      document.getElementById('hdr-cpe-link').href = d.cpe_host || 'http://192.168.8.1';
+      const pillParts = [];
+      if (snap.work_mode) pillParts.push('5G ' + snap.work_mode);
+      if (snap.band) pillParts.push(snap.band);
+      document.getElementById('hdr-band-pill').textContent = pillParts.length ? pillParts.join(' · ') : '5G CPE';
+
+      const banner = document.getElementById('status-banner');
+      const itemsEl = document.getElementById('status-items');
+      const actBtn = document.getElementById('btn-status-action');
+      banner.className = 'mf-status';
+      yieldEndUnix = d.yield_until || 0;
+
+      document.getElementById('setup-box').classList.toggle('is-show', d.state === 'unconfigured');
+
+      const parts = [];
+      if (d.state === 'watching') {
+        parts.push(`<span class="mf-status-item"><span class="mf-pulse-dot"></span><span>${esc(snap.rat || '5G')} ${esc(snap.work_mode || '')} 已连接</span></span>`);
+        if (snap.carrier_name) parts.push(`<span class="mf-status-item">${esc(snap.carrier_name)}${snap.plmn ? ' (' + esc(snap.plmn) + ')' : ''}</span>`);
+        if (snap.public_ip) parts.push(`<span class="mf-status-item mf-mono">出口 ${esc(snap.public_ip)}</span>`);
+        parts.push(`<span class="mf-status-item">短信监听中 · ${d.sms_interval_sec || 3}s</span>`);
+        if (snap.uptime_sec) parts.push(`<span class="mf-status-item">已运行 ${fmtUptime(snap.uptime_sec)}</span>`);
+        actBtn.style.display = 'inline-block';
+        actBtn.textContent = '暂停避让 10 分钟';
+        actBtn.onclick = doYield;
+      } else if (d.state === 'yielding') {
+        banner.classList.add('is-warn');
+        const rem = Math.max(0, (d.yield_until || 0) - Math.floor(Date.now() / 1000));
+        parts.push(`<span class="mf-status-item"><span class="mf-pulse-dot"></span><span>网页登录避让中（展示缓存快照）</span></span>`);
+        parts.push(`<span class="mf-status-item mf-mono" id="yield-cd">剩余 ${fmtRemain(rem)} 自动恢复</span>`);
+        if (snap.public_ip) parts.push(`<span class="mf-status-item mf-mono">出口 ${esc(snap.public_ip)}</span>`);
+        actBtn.style.display = 'inline-block';
+        actBtn.textContent = '立即恢复监听';
+        actBtn.onclick = doResume;
+      } else if (d.state === 'unconfigured') {
+        banner.classList.add('is-warn');
+        parts.push(`<span class="mf-status-item"><span class="mf-pulse-dot"></span><span>待录入 CPE 密码与 PushPlus Token</span></span>`);
+        if (snap.public_ip) parts.push(`<span class="mf-status-item mf-mono">当前出口 ${esc(snap.public_ip)}</span>`);
+        actBtn.style.display = 'none';
+      } else if (d.state === 'connecting') {
+        banner.classList.add('is-warn');
+        parts.push(`<span class="mf-status-item"><span class="mf-pulse-dot"></span><span>正在登录并同步 CPE 数据…</span></span>`);
+        actBtn.style.display = 'none';
+      } else {
+        banner.classList.add('is-down');
+        parts.push(`<span class="mf-status-item"><span class="mf-pulse-dot"></span><span>CPE 连接异常：${esc(d.last_error || '未知错误')}</span></span>`);
+        actBtn.style.display = 'inline-block';
+        actBtn.textContent = '重试连接';
+        actBtn.onclick = doResume;
+      }
+      itemsEl.innerHTML = parts.join('<span class="mf-status-sep"></span>');
+
+      if (snap.has_rsrp) {
+        const [g, pct] = rsrpGrade(snap.rsrp);
+        document.getElementById('kpi-rsrp').textContent = Math.round(snap.rsrp);
+        document.getElementById('kpi-rsrp-grade').textContent = g;
+        document.getElementById('bar-rsrp').style.width = pct + '%';
+        document.getElementById('pct-rsrp').textContent = pct + '%';
+      } else {
+        document.getElementById('kpi-rsrp').textContent = '—';
+        document.getElementById('kpi-rsrp-grade').textContent = '—';
+        document.getElementById('bar-rsrp').style.width = '0%';
+        document.getElementById('pct-rsrp').textContent = '—';
+      }
+
+      if (snap.has_sinr) {
+        const [g, pct] = sinrGrade(snap.sinr);
+        document.getElementById('kpi-sinr').textContent = Math.round(snap.sinr);
+        document.getElementById('kpi-sinr-grade').textContent = g;
+        document.getElementById('bar-sinr').style.width = pct + '%';
+        document.getElementById('pct-sinr').textContent = pct + '%';
+      } else {
+        document.getElementById('kpi-sinr').textContent = '—';
+        document.getElementById('kpi-sinr-grade').textContent = '—';
+        document.getElementById('bar-sinr').style.width = '0%';
+        document.getElementById('pct-sinr').textContent = '—';
+      }
+
+      document.getElementById('kpi-cqi').textContent = snap.has_cqi ? snap.cqi : '—';
+      document.getElementById('kpi-band-pci').textContent = [snap.band, snap.pci ? 'PCI ' + snap.pci : ''].filter(Boolean).join(' · ') || '—';
+      const mimoParts = [snap.dl_bandwidth, snap.dl_mimo ? snap.dl_mimo + '×MIMO' : '', snap.dl_mod].filter(Boolean);
+      document.getElementById('kpi-mimo-foot').textContent = mimoParts.length ? mimoParts.join(' · ') : (snap.dl_ambr ? `签约 ${snap.dl_ambr} ↓ / ${snap.ul_ambr || '-'} ↑` : '—');
+
+      document.getElementById('kpi-sms-total').textContent = stats.total || 0;
+      document.getElementById('kpi-sms-foot').textContent = `今日收到 ${stats.today_otp || 0} 条验证码 · 累计 ${stats.otp_count || 0} 条`;
+      const pb = document.getElementById('kpi-push-badge');
+      pb.className = 'mf-badge-sm ' + (d.push_configured ? 'ok' : 'warn');
+      pb.textContent = d.push_configured ? '微信已连' : '未配推送';
+
+      document.getElementById('cnt-all').textContent = stats.total || 0;
+      document.getElementById('cnt-otp').textContent = stats.otp_count || 0;
+      document.getElementById('cnt-notice').textContent = stats.notice_count || 0;
+
+      const otp = d.latest_otp;
+      const spotBadge = document.getElementById('otp-spot-badge');
+      const spotBody = document.getElementById('otp-spot-body');
+      if (otp && otp.otp_code) {
+        spotBadge.className = 'mf-badge-sm ' + (otp.pushed === 1 ? 'ok' : (otp.pushed === 2 ? 'muted' : 'warn'));
+        spotBadge.textContent = otp.pushed === 1 ? '微信已推送' : (otp.pushed === 2 ? '历史存档' : '未推送');
+        spotBody.innerHTML = `
+          <div class="mf-otp-spotlight">
+            <div class="mf-otp-top">
+              <span style="font-size:13px;font-weight:600;">${esc(otp.sender)}${otp.phone && otp.phone !== otp.sender ? ' · ' + esc(otp.phone) : ''}</span>
+              <span style="font-size:12px;color:var(--mf-muted);" class="mf-mono">${esc(otp.sms_time || '')}</span>
+            </div>
+            <div class="mf-otp-big-row">
+              <span class="mf-otp-code-big">${esc(otp.otp_code)}</span>
+              <button class="mf-btn mf-btn-primary mf-btn-xs" onclick="copyText('${esc(otp.otp_code)}')">复制验证码</button>
+            </div>
+            <div class="mf-otp-preview-box">
+              <div class="mf-otp-preview-title">推送标题：${esc(otp.push_title || ('【验证码 ' + otp.otp_code + '】' + otp.sender))}</div>
+              <div>${esc(otp.content)}</div>
+            </div>
+          </div>`;
+      } else {
+        spotBadge.className = 'mf-badge-sm muted';
+        spotBadge.textContent = '暂无';
+        spotBody.innerHTML = '<div style="padding:18px 0;text-align:center;color:var(--mf-muted);font-size:13px;">尚未收到验证码短信</div>';
+      }
+
+      document.getElementById('rf-mode-badge').textContent = snap.work_mode || snap.rat || '—';
+      const kvRF = [
+        ['CELL ID', snap.cell_id || '—', true],
+        ['TAC / PLMN', [snap.tac, snap.plmn].filter(Boolean).join(' / ') || '—', true],
+        ['ARFCN / PCI', [snap.arfcn, snap.pci].filter(Boolean).join(' / ') || '—', true],
+        ['RSRQ / RSSI', `${snap.has_rsrq ? Math.round(snap.rsrq) + ' dB' : '—'} / ${snap.has_rssi ? Math.round(snap.rssi) + ' dBm' : '—'}`, true],
+        ['发射功率 / QCI', `${fmtTxPower(snap.tx_power)} / ${snap.qci || '—'}`, true],
+        ['签约速率 (AMBR)', (snap.dl_ambr || snap.ul_ambr) ? `${fmtAmbr(snap.dl_ambr)} ↓ · ${fmtAmbr(snap.ul_ambr)} ↑` : '—', true],
+        ['5G 芯片温度', snap.temp_5g > 0 ? snap.temp_5g.toFixed(1) + ' °C' : '—', true]
+      ];
+      document.getElementById('kv-rf').innerHTML = kvRF.map(([k, v, m]) =>
+        `<div class="mf-kv-row"><span class="mf-kv-k">${k}</span><span class="mf-kv-v ${m ? 'mf-mono' : ''}">${esc(v)}</span></div>`
+      ).join('');
+
+      const lockStr = snap.lock_band_enable === '1'
+        ? (fmtBandList(snap.nr_lock_band, true) || '已启用')
+        : (snap.lock_band_enable === '0' ? '未锁频（自动）' : '—');
+      const kvDev = [
+        ['出口 IP', snap.public_ip || '—', true],
+        ['归属地', snap.public_ip_info || '—', false],
+        ['今日 / 本月流量', `${fmtBytes(snap.today_total_bytes)} / ${fmtBytes(snap.month_total_bytes)}`, true],
+        ['实时速率', `${fmtBytes(snap.speed_rx_bytes)}/s ↓ · ${fmtBytes(snap.speed_tx_bytes)}/s ↑`, true],
+        ['5G 锁频配置', lockStr, true],
+        ['固件版本', snap.software_version || '—', true],
+        ['网页冲突保护', `被踢自动避让 ${d.yield_minutes || 10} 分钟`, false]
+      ];
+      document.getElementById('kv-dev').innerHTML = kvDev.map(([k, v, m]) =>
+        `<div class="mf-kv-row"><span class="mf-kv-k">${k}</span><span class="mf-kv-v ${m ? 'mf-mono' : ''}">${esc(v)}</span></div>`
+      ).join('');
+
+      const carriers = snap.carriers || [];
+      const nbs = snap.neighbours || [];
+      document.getElementById('cnt-ca').textContent = carriers.length;
+      document.getElementById('cnt-nb').textContent = nbs.length;
+
+      document.getElementById('panel-ca').innerHTML = carriers.length ? `
+        <table class="mf-table">
+          <thead><tr><th>载波</th><th>状态</th><th>频段</th><th>PCI</th><th>ARFCN</th><th>带宽</th><th>MIMO / 调制</th></tr></thead>
+          <tbody>${carriers.map(c => `
+            <tr>
+              <td><strong>${esc(c.role || c.type)}</strong></td>
+              <td><span class="mf-badge-sm ${c.state === 'activated' ? 'ok' : 'muted'}">${esc(c.state || '—')}</span></td>
+              <td class="mf-mono"><strong>${esc(c.band || '—')}</strong></td>
+              <td class="mf-mono">${esc(c.pci || '—')}</td>
+              <td class="mf-mono">${esc(c.arfcn || '—')}</td>
+              <td class="mf-mono">${esc(c.dl_bandwidth || '—')}</td>
+              <td class="mf-mono">${esc([c.dl_mimo ? c.dl_mimo + '×' + (c.ul_mimo || '1') : '', c.dl_modulation].filter(Boolean).join(' · ') || '—')}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>` : '<div style="padding:18px 0;text-align:center;color:var(--mf-muted);font-size:13px;">暂无载波聚合数据</div>';
+
+      document.getElementById('panel-nb').innerHTML = nbs.length ? `
+        <table class="mf-table">
+          <thead><tr><th>频段</th><th>ARFCN</th><th>PCI</th><th>RSRP</th><th>SINR</th><th>状态</th></tr></thead>
+          <tbody>${nbs.map(n => {
+            const isCur = snap.pci && n.pci === snap.pci && snap.band && n.band.toUpperCase() === snap.band.toUpperCase();
+            const qBadge = isCur ? '<span class="mf-badge-sm ok">当前主小区</span>'
+              : (n.sinr_num >= 15 ? '<span class="mf-badge-sm info">信号较好</span>'
+              : (n.sinr_num >= 0 ? '<span class="mf-badge-sm warn">较弱</span>' : '<span class="mf-badge-sm muted">边缘干扰</span>'));
+            return `<tr>
+              <td class="mf-mono"><strong>${esc(n.band || '—')}</strong></td>
+              <td class="mf-mono">${esc(n.arfcn || '—')}</td>
+              <td class="mf-mono">${esc(n.pci || '—')}</td>
+              <td class="mf-mono">${esc(n.rsrp ? n.rsrp + ' dBm' : '—')}</td>
+              <td class="mf-mono">${esc(n.sinr ? n.sinr + ' dB' : '—')}</td>
+              <td>${qBadge}</td>
+            </tr>`;
+          }).join('')}
+          </tbody>
+        </table>` : '<div style="padding:18px 0;text-align:center;color:var(--mf-muted);font-size:13px;">暂无邻区数据</div>';
+    }
+
+    async function loadSms() {
+      try {
+        const q = encodeURIComponent(document.getElementById('sms-search').value || '');
+        const res = await fetch(`/api/sms?filter=${smsFilter}&q=${q}&page=${smsPage}&page_size=${smsPageSize}`);
+        const d = await res.json();
+        smsTotalPages = d.total_pages || 1;
+        if (smsPage > smsTotalPages) {
+          smsPage = smsTotalPages;
+          return loadSms();
+        }
+        renderSms(d.items || []);
+        renderPager(d.total || 0, d.page || 1, smsTotalPages);
+      } catch (e) { console.error(e); }
+    }
+
+    function debouncedLoadSms() {
+      clearTimeout(searchTimer);
+      smsPage = 1;
+      searchTimer = setTimeout(loadSms, 180);
+    }
+
+    function setSmsFilter(f) {
+      smsFilter = f;
+      smsPage = 1;
+      document.querySelectorAll('[data-sms]').forEach(el => el.classList.toggle('is-active', el.dataset.sms === f));
+      loadSms();
+    }
+
+    function goSmsPage(p) {
+      if (p < 1 || p > smsTotalPages || p === smsPage) return;
+      smsPage = p;
+      loadSms();
+    }
+
+    function changePageSize(sz) {
+      smsPageSize = Number(sz) || 10;
+      smsPage = 1;
+      loadSms();
+    }
+
+    function renderPager(total, page, totalPages) {
+      const wrap = document.getElementById('sms-pager');
+      if (total <= 0) { wrap.style.display = 'none'; return; }
+      wrap.style.display = 'flex';
+      document.getElementById('sms-pager-info').textContent = `共 ${total} 条 · 第 ${page} / ${totalPages} 页`;
+
+      const pages = [];
+      const addP = p => { if (p >= 1 && p <= totalPages && !pages.includes(p)) pages.push(p); };
+      addP(1);
+      for (let i = page - 1; i <= page + 1; i++) addP(i);
+      addP(totalPages);
+      pages.sort((a, b) => a - b);
+
+      let nav = `<button class="mf-page-btn" ${page <= 1 ? 'disabled' : ''} onclick="goSmsPage(${page - 1})">上一页</button>`;
+      let prev = 0;
+      for (const p of pages) {
+        if (prev && p - prev > 1) nav += '<span class="mf-page-dots">…</span>';
+        nav += `<button class="mf-page-btn ${p === page ? 'is-active' : ''}" onclick="goSmsPage(${p})">${p}</button>`;
+        prev = p;
+      }
+      nav += `<button class="mf-page-btn" ${page >= totalPages ? 'disabled' : ''} onclick="goSmsPage(${page + 1})">下一页</button>`;
+      document.getElementById('sms-pager-nav').innerHTML = nav;
+    }
+
+    function setCellTab(t) {
+      curCellTab = t;
+      document.querySelectorAll('[data-cell]').forEach(el => el.classList.toggle('is-active', el.dataset.cell === t));
+      document.getElementById('panel-ca').style.display = t === 'ca' ? 'block' : 'none';
+      document.getElementById('panel-nb').style.display = t === 'nb' ? 'block' : 'none';
+    }
+
+    function renderSms(rows) {
+      const el = document.getElementById('sms-list');
+      if (!rows.length) {
+        el.innerHTML = '<div style="padding:28px 0;text-align:center;color:var(--mf-muted);font-size:13px;">暂无匹配的短信记录</div>';
+        return;
+      }
+      el.innerHTML = rows.map(r => `
+        <div class="mf-sms-row">
+          <div class="mf-row-icon ${r.otp_code ? 'is-otp' : ''}">
+            ${r.otp_code
+              ? '<svg class="mf-ico" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>'
+              : '<svg class="mf-ico" viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>'
+            }
+          </div>
+          <div class="mf-sms-main">
+            <div class="mf-sms-head">
+              <span class="mf-sms-sender">${esc(r.sender || r.phone)}</span>
+              ${r.phone && r.phone !== r.sender ? `<span class="mf-sms-phone">${esc(r.phone)}</span>` : ''}
+              ${pushBadgeHTML(r.pushed, r.push_error)}
+            </div>
+            <p class="mf-sms-body">${esc(r.content)}</p>
+            <div class="mf-sms-meta">
+              <span class="mf-mono">${esc(r.sms_time || '')}</span>
+              ${r.push_title ? `<span class="mf-push-title">标题：${esc(r.push_title)}</span>` : ''}
+            </div>
+          </div>
+          <div class="mf-sms-right">
+            ${r.otp_code
+              ? `<button class="mf-otp-chip" onclick="copyText('${esc(r.otp_code)}')" title="点击复制验证码">
+                   <span>${esc(r.otp_code)}</span>
+                   <svg class="mf-ico" style="width:13px;height:13px;opacity:0.65" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                 </button>`
+              : `<button class="mf-btn mf-btn-xs" onclick="copyByData(this)" data-copy="${esc(r.content)}">复制</button>`
+            }
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function loadHistory() {
+      try {
+        const res = await fetch(`/api/history?range=${curRange}`);
+        const d = await res.json();
+        lastHistory = d.samples || [];
+        renderChart(lastHistory);
+      } catch (e) { console.error(e); }
+    }
+
+    function setRange(r) {
+      curRange = r;
+      document.querySelectorAll('[data-range]').forEach(el => el.classList.toggle('is-active', el.dataset.range === r));
+      loadHistory();
+    }
+
+    function fmtTS(ts, rng) {
+      const dt = new Date(ts * 1000);
+      const hh = String(dt.getHours()).padStart(2, '0');
+      const mm = String(dt.getMinutes()).padStart(2, '0');
+      if (rng === '7d' || rng === '24h') {
+        return `${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${hh}:${mm}`;
+      }
+      return `${hh}:${mm}`;
+    }
+
+    function renderChart(samples) {
+      const emptyEl = document.getElementById('chart-empty');
+      const svg = document.getElementById('chart-svg');
+      const tip = document.getElementById('chart-tip');
+      if (!samples || samples.length < 2) {
+        emptyEl.style.display = 'flex';
+        emptyEl.textContent = samples && samples.length === 1
+          ? `已记录 1 个采样点（${samples[0].band || ''} RSRP ${Math.round(samples[0].rsrp)} dBm / SINR ${Math.round(samples[0].sinr)} dB），约 30 秒后绘出曲线…`
+          : '等待首次射频采样入库…';
+        svg.style.display = 'none';
+        tip.style.display = 'none';
+        return;
+      }
+      emptyEl.style.display = 'none';
+      svg.style.display = 'block';
+
+      const W = 760, H = 206;
+      const pad = { l: 42, r: 38, t: 16, b: 28 };
+      const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+      const n = samples.length;
+
+      const xAt = i => pad.l + (pw * i) / (n - 1);
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const yRsrp = v => pad.t + ((-45 - clamp(v, -120, -45)) / 75) * ph;
+      const ySinr = v => pad.t + ((35 - clamp(v, -10, 35)) / 45) * ph;
+
+      const cs = getComputedStyle(document.querySelector('.mf-page'));
+      const cDown = cs.getPropertyValue('--mf-down').trim();
+      const cUp = cs.getPropertyValue('--mf-up').trim();
+      const cBorder = cs.getPropertyValue('--mf-border').trim();
+      const cMuted = cs.getPropertyValue('--mf-muted').trim();
+
+      let html = `
+        <defs>
+          <linearGradient id="g-down" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${cDown}" stop-opacity="0.16"/>
+            <stop offset="100%" stop-color="${cDown}" stop-opacity="0.0"/>
+          </linearGradient>
+          <linearGradient id="g-up" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${cUp}" stop-opacity="0.14"/>
+            <stop offset="100%" stop-color="${cUp}" stop-opacity="0.0"/>
+          </linearGradient>
+        </defs>
+      `;
+
+      for (let i = 0; i <= 3; i++) {
+        const y = pad.t + (ph / 3) * i;
+        html += `<line x1="${pad.l}" y1="${y}" x2="${W - pad.r}" y2="${y}" stroke="${cBorder}" stroke-width="1" stroke-dasharray="${i === 3 ? 'none' : '3 3'}"/>`;
+        html += `<text x="${pad.l - 8}" y="${y + 4}" text-anchor="end" fill="${cMuted}" font-size="12" font-family="ui-monospace, monospace">${-45 - i * 25}</text>`;
+        html += `<text x="${W - pad.r + 8}" y="${y + 4}" text-anchor="start" fill="${cMuted}" font-size="12" font-family="ui-monospace, monospace">${35 - i * 15}dB</text>`;
+      }
+
+      const ptsR = samples.map((s, i) => [xAt(i), yRsrp(s.rsrp)]);
+      const ptsS = samples.map((s, i) => [xAt(i), ySinr(s.sinr)]);
+      const toPath = pts => pts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+      const toArea = pts => toPath(pts) + ` L${pts[pts.length - 1][0].toFixed(1)},${(pad.t + ph).toFixed(1)} L${pts[0][0].toFixed(1)},${(pad.t + ph).toFixed(1)} Z`;
+
+      html += `<path d="${toArea(ptsR)}" fill="url(#g-down)"/>`;
+      html += `<path d="${toArea(ptsS)}" fill="url(#g-up)"/>`;
+      html += `<path d="${toPath(ptsR)}" fill="none" stroke="${cDown}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      html += `<path d="${toPath(ptsS)}" fill="none" stroke="${cUp}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+
+      const tickCount = Math.min(6, n);
+      for (let t = 0; t < tickCount; t++) {
+        const idx = Math.round((t * (n - 1)) / (tickCount - 1));
+        html += `<text x="${xAt(idx)}" y="${H - 6}" text-anchor="middle" fill="${cMuted}" font-size="12" font-family="ui-monospace, monospace">${fmtTS(samples[idx].ts, curRange)}</text>`;
+      }
+
+      html += `<line id="hover-line" x1="0" y1="${pad.t}" x2="0" y2="${pad.t + ph}" stroke="${cBorder}" stroke-width="1.2" style="display:none"/>`;
+      html += `<circle id="dot-r" r="4" fill="${cDown}" stroke="#fff" stroke-width="1.8" style="display:none"/>`;
+      html += `<circle id="dot-s" r="4" fill="${cUp}" stroke="#fff" stroke-width="1.8" style="display:none"/>`;
+      html += `<rect id="hit-area" x="${pad.l}" y="${pad.t}" width="${pw}" height="${ph}" fill="transparent" style="cursor:crosshair"/>`;
+      svg.innerHTML = html;
+
+      const hit = document.getElementById('hit-area');
+      const hline = document.getElementById('hover-line');
+      const dotR = document.getElementById('dot-r');
+      const dotS = document.getElementById('dot-s');
+
+      hit.onmousemove = e => {
+        const rect = svg.getBoundingClientRect();
+        const relX = ((e.clientX - rect.left) / rect.width) * W;
+        const idx = Math.max(0, Math.min(n - 1, Math.round(((relX - pad.l) / pw) * (n - 1))));
+        const s = samples[idx];
+        const cx = xAt(idx);
+        hline.setAttribute('x1', cx); hline.setAttribute('x2', cx); hline.style.display = 'block';
+        dotR.setAttribute('cx', cx); dotR.setAttribute('cy', ptsR[idx][1]); dotR.style.display = 'block';
+        dotS.setAttribute('cx', cx); dotS.setAttribute('cy', ptsS[idx][1]); dotS.style.display = 'block';
+        tip.innerHTML = `
+          <div class="mf-tip-time">${fmtTS(s.ts, curRange)} · ${esc(s.band || '—')}${s.pci ? ' PCI ' + esc(s.pci) : ''}</div>
+          <div class="mf-tip-row"><span class="mf-tip-dot" style="background:${cDown}"></span>RSRP<strong>${Math.round(s.rsrp)} dBm</strong></div>
+          <div class="mf-tip-row"><span class="mf-tip-dot" style="background:${cUp}"></span>SINR<strong>${Math.round(s.sinr)} dB</strong></div>
+        `;
+        tip.style.display = 'block';
+        const px = (cx / W) * rect.width;
+        tip.style.left = (px > rect.width * 0.62 ? Math.max(8, px - 166) : Math.min(rect.width - 162, px + 12)) + 'px';
+      };
+      hit.onmouseleave = () => { hline.style.display = dotR.style.display = dotS.style.display = tip.style.display = 'none'; };
+    }
+
+    async function doRefresh() {
+      const btn = document.getElementById('btn-refresh');
+      btn.classList.add('is-spinning');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/refresh', { method: 'POST' });
+        const d = await res.json();
+        if (!res.ok) { toast(d.error || '刷新失败'); }
+        else { toast('已刷新最新射频与短信数据'); await Promise.all([loadOverview(), loadSms(), loadHistory()]); }
+      } catch (e) { toast('请求失败'); }
+      finally { btn.classList.remove('is-spinning'); btn.disabled = false; }
+    }
+
+    async function doYield() {
+      await fetch('/api/yield?minutes=10', { method: 'POST' });
+      toast('已暂停后台监听 10 分钟，现在可安全打开 192.168.8.1');
+      loadOverview();
+    }
+
+    async function doResume() {
+      await fetch('/api/resume', { method: 'POST' });
+      toast('已恢复监听，正在重新连接 CPE…');
+      setTimeout(() => { loadOverview(); loadSms(); loadHistory(); }, 1500);
+    }
+
+    async function doTestPush() {
+      const res = await fetch('/api/test-push', { method: 'POST' });
+      const d = await res.json();
+      toast(res.ok ? (d.message || '测试推送已发送') : ('推送失败：' + (d.error || '')));
+    }
+
+    function openReconnectModal() { document.getElementById('reconnect-modal').classList.add('is-open'); }
+    function closeReconnectModal() { document.getElementById('reconnect-modal').classList.remove('is-open'); }
+
+    async function doReconnect() {
+      const btn = document.getElementById('btn-confirm-reconnect');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/reconnect', { method: 'POST' });
+        const d = await res.json();
+        closeReconnectModal();
+        toast(res.ok ? (d.message || '已触发重拨') : ('重拨失败：' + (d.error || '')));
+        if (res.ok) setTimeout(() => { loadOverview(); loadHistory(); }, 12000);
+      } catch (e) { toast('请求失败'); }
+      finally { btn.disabled = false; }
+    }
+
+    function copyByData(btn) { copyText(btn.getAttribute('data-copy') || ''); }
+
+    function copyText(v) {
+      if (!v) return;
+      if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+        navigator.clipboard.writeText(v).then(() => toast('已复制：' + v)).catch(() => fallbackCopy(v));
+      } else {
+        fallbackCopy(v);
+      }
+    }
+
+    function fallbackCopy(v) {
+      const ta = document.createElement('textarea');
+      ta.value = v;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { document.execCommand('copy'); toast('已复制：' + v); }
+      catch (e) { toast('复制失败，请手动选择'); }
+      document.body.removeChild(ta);
+    }
+
+    let toastTimer;
+    function toast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('is-show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('is-show'), 2600);
+    }
+
+    setInterval(() => {
+      const el = document.getElementById('yield-cd');
+      if (el && yieldEndUnix > 0) {
+        const rem = Math.max(0, yieldEndUnix - Math.floor(Date.now() / 1000));
+        el.textContent = `剩余 ${fmtRemain(rem)} 自动恢复`;
+      }
+    }, 1000);
+
+    applyTheme();
+    loadOverview();
+    loadSms();
+    loadHistory();
+    setInterval(() => { loadOverview(); loadSms(); }, 5000);
+    setInterval(loadHistory, 30000);
+  </script>
+</body>
+</html>

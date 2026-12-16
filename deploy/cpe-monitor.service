@@ -1,0 +1,17 @@
+[Unit]
+Description=FiberHome 5G CPE Monitor & SMS PushPlus Forwarder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/cpe-monitor/env
+ExecStart=/usr/local/bin/cpe-monitor
+Restart=always
+RestartSec=3
+WorkingDirectory=/var/lib/cpe-monitor
+NoNewPrivileges=true
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target
