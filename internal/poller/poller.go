@@ -76,7 +76,8 @@ type StatusView struct {
 	LatestOTP      *store.SMSRecord     `json:"latest_otp"`
 	ActiveSIM      *store.SIMProfileView `json:"active_sim"`
 	SIMProfiles    []store.SIMProfileView `json:"sim_profiles"`
-	TrafficSMSHint *cpe.TrafficSMSHint  `json:"traffic_sms_hint"`
+	TrafficSMSHint    *cpe.TrafficSMSHint  `json:"traffic_sms_hint"`
+	AutoAdaptCPELimit bool                 `json:"auto_adapt_cpe_limit"`
 }
 
 type TrafficProfileUpdateReq struct {
@@ -92,8 +93,9 @@ type TrafficProfileUpdateReq struct {
 	SyncUsedToCPE   bool     `json:"sync_used_to_cpe"`
 	SyncLimitToCPE  bool     `json:"sync_limit_to_cpe"`
 	DeductReserve   *bool    `json:"deduct_reserve"`
-	SyncStartDayCPE bool     `json:"sync_start_day_cpe"`
-	SaveFlash       bool     `json:"save_flash"`
+	SyncStartDayCPE   bool     `json:"sync_start_day_cpe"`
+	SaveFlash         bool     `json:"save_flash"`
+	AutoAdaptCPELimit *bool    `json:"auto_adapt_cpe_limit"`
 }
 
 type CPETrafficLimitsReq struct {
@@ -101,8 +103,9 @@ type CPETrafficLimitsReq struct {
 	MonthLimitEnable *bool    `json:"month_limit_enable"`
 	MonthLimitGB     *float64 `json:"month_limit_gb"`
 	TodayLimitEnable *bool    `json:"today_limit_enable"`
-	TodayLimitMB     *float64 `json:"today_limit_mb"`
-	SaveFlash        bool     `json:"save_flash"`
+	TodayLimitMB      *float64 `json:"today_limit_mb"`
+	SaveFlash         bool     `json:"save_flash"`
+	AutoAdaptCPELimit *bool    `json:"auto_adapt_cpe_limit"`
 }
 
 type Poller struct {
@@ -344,7 +347,8 @@ func (p *Poller) Status() StatusView {
 		LatestOTP:      latestOTP,
 		ActiveSIM:      activeSIM,
 		SIMProfiles:    profiles,
-		TrafficSMSHint: trafficHint,
+		TrafficSMSHint:    trafficHint,
+		AutoAdaptCPELimit: p.store.GetMeta("cfg_auto_adapt_cpe_limit") == "1",
 	}
 }
 
@@ -460,10 +464,41 @@ func (p *Poller) tick(forceFull bool) {
 		p.stateMu.Unlock()
 
 		if strings.TrimSpace(snap.ICCID) != "" {
-			if prof, swapped, serr := p.store.SyncActiveSIM(time.Now(), snap.ICCID, snap.CarrierName, snap.PLMN, snap.MonthTotalBytes, snap.MonthLimitBytes, snap.MonthStartDay); serr != nil {
+			prof, swapped, serr := p.store.SyncActiveSIM(time.Now(), snap.ICCID, snap.CarrierName, snap.PLMN, snap.MonthTotalBytes, snap.MonthLimitBytes, snap.MonthStartDay)
+			if serr != nil {
 				log.Printf("[poller] sync sim profile error: %v", serr)
-			} else if swapped && prof != nil {
-				log.Printf("[poller] SIM card swapped -> active=%s (%s) used=%d quota=%d", prof.Alias, prof.ICCIDMasked, prof.UsedBytes, prof.MonthlyQuotaBytes)
+			} else if prof != nil {
+				if swapped {
+					log.Printf("[poller] SIM card swapped -> active=%s (%s) used=%d quota=%d", prof.Alias, prof.ICCIDMasked, prof.UsedBytes, prof.MonthlyQuotaBytes)
+				}
+				// Optional auto-adapt: keep CPE MonthThresholdBytes aligned to (CPE MonthTotalBytes + SIM UsableRemainBytes)
+				// Uses >= 2 GB hysteresis so steady browsing causes zero flash writes, while swaps/calibrations/reboots self-heal.
+				if cfg.AllowWebSettings && p.store.GetMeta("cfg_auto_adapt_cpe_limit") == "1" && prof.MonthlyQuotaBytes > 0 {
+					desired := ComputeAdaptedCPELimitBytes(snap.MonthTotalBytes, prof.UsableRemainBytes)
+					drift := snap.MonthLimitBytes - desired
+					if drift < 0 {
+						drift = -drift
+					}
+					const hysteresis int64 = 2 * 1024 * 1024 * 1024
+					if !snap.MonthLimitEnable || drift >= hysteresis {
+						en := true
+						if aerr := p.client.SetTrafficLimits(nil, &en, &desired, nil, nil); aerr != nil {
+							log.Printf("[poller] auto-adapt CPE month limit failed: %v", aerr)
+						} else {
+							log.Printf("[poller] auto-adapted CPE month limit -> %d GB (cpe_used=%.2fGB + sim_usable=%.2fGB)",
+								desired/(1024*1024*1024),
+								float64(snap.MonthTotalBytes)/(1024*1024*1024),
+								float64(prof.UsableRemainBytes)/(1024*1024*1024))
+							p.stateMu.Lock()
+							if p.snapshot != nil {
+								p.snapshot.MonthLimitEnable = true
+								p.snapshot.MonthLimitBytes = desired
+								p.snapshot.MonthExceeded = p.snapshot.MonthTotalBytes >= desired
+							}
+							p.stateMu.Unlock()
+						}
+					}
+				}
 			}
 		}
 		if snap.HasRSRP || snap.HasSINR {
@@ -985,6 +1020,14 @@ func (p *Poller) UpdateSIMTrafficProfile(req TrafficProfileUpdateReq) (*store.SI
 		u.UsedBytes = calibratedUsed
 	}
 
+	if req.AutoAdaptCPELimit != nil {
+		if *req.AutoAdaptCPELimit {
+			_ = p.store.SetMeta("cfg_auto_adapt_cpe_limit", "1")
+		} else {
+			_ = p.store.SetMeta("cfg_auto_adapt_cpe_limit", "0")
+		}
+	}
+
 	needCPESync := req.SyncUsedToCPE || req.SyncLimitToCPE || req.SyncStartDayCPE || req.SaveFlash
 	isActive := activeICCID != "" && targetProf.ICCID == activeICCID
 	if needCPESync {
@@ -993,6 +1036,10 @@ func (p *Poller) UpdateSIMTrafficProfile(req TrafficProfileUpdateReq) (*store.SI
 		}
 		p.stateMu.RLock()
 		st := p.state
+		var cpeMonthTotal int64
+		if p.snapshot != nil {
+			cpeMonthTotal = p.snapshot.MonthTotalBytes
+		}
 		p.stateMu.RUnlock()
 		if st == "unconfigured" {
 			return nil, errors.New("尚未配置 CPE 登录凭据")
@@ -1009,6 +1056,7 @@ func (p *Poller) UpdateSIMTrafficProfile(req TrafficProfileUpdateReq) (*store.SI
 		if calibratedUsed != nil {
 			finalUsed = *calibratedUsed
 		}
+		effCPETotal := cpeMonthTotal
 		if req.SyncUsedToCPE {
 			if err := p.client.CalibrateMonthTraffic(finalUsed); err != nil {
 				p.cpeMu.Unlock()
@@ -1016,6 +1064,7 @@ func (p *Poller) UpdateSIMTrafficProfile(req TrafficProfileUpdateReq) (*store.SI
 			}
 			anchor := finalUsed
 			u.ResetAnchorTo = &anchor
+			effCPETotal = finalUsed
 		}
 
 		var cpeStartDay *int
@@ -1031,22 +1080,26 @@ func (p *Poller) UpdateSIMTrafficProfile(req TrafficProfileUpdateReq) (*store.SI
 		if req.SyncLimitToCPE {
 			if effQuota <= 0 {
 				p.cpeMu.Unlock()
-				return nil, errors.New("同步月限额到 CPE 前请先设置大于 0 的月套餐总量")
+				return nil, errors.New("适配 CPE 月限额前请先设置大于 0 的月套餐总量")
 			}
 			deduct := true
 			if req.DeductReserve != nil {
 				deduct = *req.DeductReserve
 			}
-			targetLimit := effQuota
-			if deduct && effReserve > 0 && effQuota > effReserve {
-				targetLimit = effQuota - effReserve
+			effCap := effQuota
+			if deduct && effReserve > 0 {
+				effCap = effQuota - effReserve
+				if effCap < 0 {
+					effCap = 0
+				}
 			}
-			// CPE UI expects whole GB when saving MonthThresholdBytes; round to nearest GB (>= 1 GB)
-			gbRounded := int64(math.Round(float64(targetLimit) / gbMul))
-			if gbRounded < 1 {
-				gbRounded = 1
+			remain := effCap - finalUsed
+			if remain < 0 {
+				remain = 0
 			}
-			limBytes := gbRounded * int64(gbMul)
+			// Adapt CPE MonthThresholdBytes = floor(effectiveCPETotal + remaining) in GB!
+			// Never triggers false exceeded when CPE's raw counter differs from current SIM's usage.
+			limBytes := ComputeAdaptedCPELimitBytes(effCPETotal, remain)
 			en := true
 			cpeMonthEn = &en
 			cpeMonthBytes = &limBytes
@@ -1070,7 +1123,7 @@ func (p *Poller) UpdateSIMTrafficProfile(req TrafficProfileUpdateReq) (*store.SI
 	if err != nil {
 		return nil, err
 	}
-	if needCPESync {
+	if needCPESync || (req.AutoAdaptCPELimit != nil && *req.AutoAdaptCPELimit) {
 		go p.tick(true)
 	}
 	return view, nil
@@ -1100,6 +1153,13 @@ func (p *Poller) UpdateCPETrafficLimits(req CPETrafficLimitsReq) error {
 		monthBytes = &v
 	}
 	var todayBytes *int64
+	if req.AutoAdaptCPELimit != nil {
+		if *req.AutoAdaptCPELimit {
+			_ = p.store.SetMeta("cfg_auto_adapt_cpe_limit", "1")
+		} else {
+			_ = p.store.SetMeta("cfg_auto_adapt_cpe_limit", "0")
+		}
+	}
 	if req.TodayLimitMB != nil {
 		if *req.TodayLimitMB < 0 {
 			return errors.New("日流量上限不能为负数")
@@ -1152,4 +1212,22 @@ func (p *Poller) DeleteSIMProfile(profileID string) error {
 		return errors.New("当前服务已禁用网页修改配置（ALLOW_WEB_SETTINGS=false）")
 	}
 	return p.store.DeleteSIMProfile(profileID, activeICCID)
+}
+
+
+// ComputeAdaptedCPELimitBytes computes the CPE hardware monthly threshold by adding the current SIM's
+// usable remaining bytes on top of the CPE's raw MonthTotalBytes, floored to whole GB (>= 1 GB).
+func ComputeAdaptedCPELimitBytes(cpeMonthTotalBytes, usableRemainBytes int64) int64 {
+	const gb int64 = 1024 * 1024 * 1024
+	if cpeMonthTotalBytes < 0 {
+		cpeMonthTotalBytes = 0
+	}
+	if usableRemainBytes < 0 {
+		usableRemainBytes = 0
+	}
+	gbVal := (cpeMonthTotalBytes + usableRemainBytes) / gb
+	if gbVal < 1 {
+		gbVal = 1
+	}
+	return gbVal * gb
 }

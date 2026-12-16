@@ -295,7 +295,8 @@
     .mf-quota-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
     .mf-qstat { background: var(--mf-card-subtle); border: 1px solid var(--mf-border-soft); border-radius: 10px; padding: 8px 9px; }
     .mf-qstat-k { font-size: 11px; color: var(--mf-muted); margin-bottom: 3px; }
-    .mf-qstat-v { font-size: 13px; font-weight: 650; color: var(--mf-ink); font-family: var(--mf-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mf-qstat-v { font-size: 13px; font-weight: 650; color: var(--mf-ink); font-family: var(--mf-mono); line-height: 1.25; }
+    .mf-qstat-sub { font-size: 11px; color: var(--mf-muted); font-family: var(--mf-mono); margin-top: 2px; }
     .mf-sms-hint { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 11px; background: var(--mf-info-bg); border: 1px solid rgba(24, 163, 186, 0.25); margin-bottom: 12px; font-size: 12px; }
     .mf-sms-hint-txt { flex: 1; min-width: 0; color: var(--mf-ink); line-height: 1.5; }
     .mf-sms-hint-act { display: flex; flex-direction: column; gap: 5px; flex: none; }
@@ -805,22 +806,26 @@
             <div id="tr-preview" class="mf-preview-box"></div>
 
             <div id="tr-cpe-sync-box" style="display:flex;flex-direction:column;gap:7px;padding-top:4px;border-top:1px solid var(--mf-border-soft);">
-              <div class="mf-field-hint" style="font-weight:600;color:var(--mf-ink);">可选：手动同步回写到 CPE 原厂节点（默认仅本地按卡记账）</div>
-              <label class="mf-check-row">
-                <input id="tr-sync-used" type="checkbox" onchange="updateTrafficPreview()" />
-                <span>同步本月已用流量到 CPE 原厂统计（会清空原厂上传/下载细分）</span>
-              </label>
+              <div class="mf-field-hint" style="font-weight:600;color:var(--mf-ink);">CPE 原厂月限额联动（按剩余流量动态适配，不动原厂已用计数）</div>
               <label class="mf-check-row">
                 <input id="tr-sync-limit" type="checkbox" onchange="updateTrafficPreview()" />
-                <span id="tr-sync-limit-lbl">同步月限额（套餐 − 安全余量）与结算日到 CPE</span>
+                <span id="tr-sync-limit-lbl">立即适配 CPE 月限额（CPE 当前已用 + 本卡可用剩余）</span>
               </label>
               <label class="mf-check-row" style="padding-left:22px;">
                 <input id="tr-deduct-reserve" type="checkbox" checked onchange="updateTrafficPreview()" />
-                <span>同步 CPE 月限额时扣除安全余量（防超套）</span>
+                <span>适配时扣除安全余量（向下取整 GB，防超套）</span>
+              </label>
+              <label class="mf-check-row">
+                <input id="tr-auto-adapt" type="checkbox" />
+                <span>开启「自动适配」：以后换卡、校准或重启计数回退时，自动按可用剩余对齐 CPE 月限额</span>
               </label>
               <label class="mf-check-row">
                 <input id="tr-sync-flash" type="checkbox" />
                 <span>同步后执行 CPE 流量落盘保存（防断电丢失）</span>
+              </label>
+              <label class="mf-check-row" style="color:var(--mf-muted);">
+                <input id="tr-sync-used" type="checkbox" onchange="updateTrafficPreview()" />
+                <span>同时重置 CPE 原厂已用计数（一般无需勾选，会清空原厂上传/下载细分）</span>
               </label>
             </div>
           </div>
@@ -848,8 +853,12 @@
                 <input id="cpe-today-mb" class="mf-field-input mf-mono" type="number" step="10" min="1" placeholder="日上限 (MB)" />
               </div>
             </div>
+            <label class="mf-check-row">
+              <input id="cpe-auto-adapt" type="checkbox" />
+              <span>开启「按余量自动适配 CPE 月限额」（按 CPE 原始已用 + 当前卡可用剩余自动对齐）</span>
+            </label>
             <div class="mf-preview-box">
-              原厂 CPE 限额为设备级全局设置，换卡时不会自动随卡切换。推荐以本面板「按 ICCID 多卡账本」为准，仅在需要时手工调整此处。
+              原厂 CPE 限额按设备全局统计；开启「自动适配」后，后台会在换卡、校准或 CPE 重启计数变化（偏差 ≥ 2 GB）时自动重新对齐月上限，无需手工改写原厂已用计数。
             </div>
             <div>
               <button type="button" id="btn-cpe-flash" class="mf-btn mf-btn-xs" onclick="saveCpeLimits(true)">立即落盘保存 CPE 当前统计</button>
@@ -1829,9 +1838,9 @@
             ${reserveMarkPct > 0 ? `<div class="mf-quota-mark" style="left:${reserveMarkPct.toFixed(1)}%"></div>` : ''}
           </div>
           <div class="mf-quota-stats">
-            <div class="mf-qstat"><div class="mf-qstat-k">本卡已用 / 套餐</div><div class="mf-qstat-v">${fmtBytes(sim.used_bytes)} / ${fmtBytes(sim.monthly_quota_bytes)}</div></div>
-            <div class="mf-qstat"><div class="mf-qstat-k">距清零（每月${sim.month_start_day}日）</div><div class="mf-qstat-v">${sim.days_left} 天 (${esc(sim.next_reset_date)})</div></div>
-            <div class="mf-qstat"><div class="mf-qstat-k">日均可用</div><div class="mf-qstat-v">${fmtBytes(sim.daily_avg_bytes)}/天</div></div>
+            <div class="mf-qstat"><div class="mf-qstat-k">本卡已用</div><div class="mf-qstat-v">${fmtBytes(sim.used_bytes)}</div><div class="mf-qstat-sub">套餐 ${fmtBytes(sim.monthly_quota_bytes)}</div></div>
+            <div class="mf-qstat"><div class="mf-qstat-k">距清零（每月${sim.month_start_day}日）</div><div class="mf-qstat-v">${sim.days_left} 天</div><div class="mf-qstat-sub">${esc(sim.next_reset_date)} 重置</div></div>
+            <div class="mf-qstat"><div class="mf-qstat-k">日均可用</div><div class="mf-qstat-v">${fmtBytes(sim.daily_avg_bytes)}</div><div class="mf-qstat-sub">每天（扣余量）</div></div>
           </div>`;
       } else if (sim) {
         bodyEl.innerHTML = `
@@ -1847,8 +1856,10 @@
         bodyEl.innerHTML = `<div style="font-size:12.5px;color:var(--mf-muted);margin-bottom:10px;">正在读取 SIM 卡 ICCID 与流量统计…</div>`;
       }
 
+      const cpeHeadroom = Math.max(0, Number(snap.month_limit_bytes || 0) - Number(snap.month_total_bytes || 0));
+      const adaptTag = d.auto_adapt_cpe_limit ? ' · 自动适配' : '';
       const cpeMonthText = snap.month_limit_enable
-        ? `已开启 · ${fmtBytes(snap.month_limit_bytes)}${snap.month_exceeded ? '（已达上限）' : ''}`
+        ? `已开启 · ${fmtBytes(snap.month_limit_bytes)}${snap.month_exceeded ? '（已达上限）' : `（距限额剩 ${fmtBytes(cpeHeadroom)}）`}${adaptTag}`
         : (snap.month_limit_bytes > 0 ? `未开启（预设 ${fmtBytes(snap.month_limit_bytes)}）` : '未开启');
       const cpeTodayText = snap.today_limit_enable
         ? `已开启 · ${fmtBytes(snap.today_limit_bytes)}${snap.today_exceeded ? '（已达上限）' : ''}`
@@ -1908,6 +1919,7 @@
       document.getElementById('tr-sync-used').checked = false;
       document.getElementById('tr-sync-limit').checked = false;
       document.getElementById('tr-deduct-reserve').checked = true;
+      document.getElementById('tr-auto-adapt').checked = !!d.auto_adapt_cpe_limit;
       document.getElementById('tr-sync-flash').checked = false;
       setCalMode('none');
 
@@ -1935,6 +1947,7 @@
       document.getElementById('cpe-month-gb').value = snap.month_limit_bytes > 0 ? Math.round(snap.month_limit_bytes / (1024 * 1024 * 1024)) : '';
       document.getElementById('cpe-today-en').checked = !!snap.today_limit_enable;
       document.getElementById('cpe-today-mb').value = snap.today_limit_bytes > 0 ? Math.round(snap.today_limit_bytes / (1024 * 1024)) : '';
+      document.getElementById('cpe-auto-adapt').checked = !!d.auto_adapt_cpe_limit;
 
       renderSimLedgerList(sims);
       setTrafficModalTab(tab || 'profile');
@@ -2009,11 +2022,14 @@
       const rawRem = Math.max(0, quotaB - usedB);
       const usableRem = Math.max(0, quotaB - reserveB - usedB);
       const deduct = document.getElementById('tr-deduct-reserve').checked;
-      const cpeLimGB = quotaGB > 0 ? Math.max(1, Math.round(deduct ? Math.max(1, quotaGB - reserveGB) : quotaGB)) : 0;
+      const syncUsed = document.getElementById('tr-sync-used').checked;
+      const cpeBaseB = syncUsed ? usedB : Number((lastSnap && lastSnap.month_total_bytes) || 0);
+      const remForCpe = deduct ? usableRem : rawRem;
+      const cpeLimGB = quotaGB > 0 ? Math.max(1, Math.floor((cpeBaseB + remForCpe) / GB)) : 0;
 
       document.getElementById('tr-sync-limit-lbl').textContent = cpeLimGB > 0
-        ? `同步月限额（将写入 CPE：${cpeLimGB} GB）与结算日`
-        : '同步月限额与结算日到 CPE';
+        ? `立即适配 CPE 月限额：CPE已用 ${fmtBytes(cpeBaseB)} + 剩余 ${fmtBytes(remForCpe)} → 写入 ${cpeLimGB} GB`
+        : '立即适配 CPE 月限额（请先填月套餐总量）';
 
       const prev = document.getElementById('tr-preview');
       if (quotaGB > 0) {
@@ -2074,7 +2090,8 @@
           sync_limit_to_cpe: syncLimit,
           deduct_reserve: document.getElementById('tr-deduct-reserve').checked,
           sync_start_day_cpe: syncLimit,
-          save_flash: document.getElementById('tr-sync-flash').checked
+          save_flash: document.getElementById('tr-sync-flash').checked,
+          auto_adapt_cpe_limit: document.getElementById('tr-auto-adapt').checked
         };
         if (curCalMode !== 'none' && calStr !== '') {
           payload.calibrate_value = Number(calStr);
@@ -2113,6 +2130,7 @@
             month_start_day: Number(document.getElementById('cpe-start-day').value) || 1,
             month_limit_enable: mEn,
             today_limit_enable: tEn,
+            auto_adapt_cpe_limit: document.getElementById('cpe-auto-adapt').checked,
             save_flash: true
           };
           const mVal = document.getElementById('cpe-month-gb').value.trim();
