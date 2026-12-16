@@ -747,7 +747,7 @@
             <button type="button" class="mf-seg-btn" data-trtab="sims" onclick="setTrafficModalTab('sims')">多卡账本 <span id="cnt-sim-tab">0</span></button>
           </div>
         </div>
-        <p style="margin-bottom:10px;">按 SIM 卡 ICCID 独立增量记账，换卡不串账、断电不丢流量；默认预留安全余量防超套。</p>
+        <p style="margin-bottom:10px;">按 SIM 卡独立记账，换卡不串账、断电不丢流量。</p>
 
         <div id="tr-pane-profile">
           <div id="tr-sms-fill-bar" class="mf-sms-hint" style="display:none;margin-bottom:10px;"></div>
@@ -805,27 +805,14 @@
 
             <div id="tr-preview" class="mf-preview-box"></div>
 
-            <div id="tr-cpe-sync-box" style="display:flex;flex-direction:column;gap:7px;padding-top:4px;border-top:1px solid var(--mf-border-soft);">
-              <div class="mf-field-hint" style="font-weight:600;color:var(--mf-ink);">CPE 原厂月限额联动（按剩余流量动态适配，不动原厂已用计数）</div>
+            <div id="tr-cpe-sync-box" style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px solid var(--mf-border-soft);">
               <label class="mf-check-row">
-                <input id="tr-sync-limit" type="checkbox" onchange="updateTrafficPreview()" />
-                <span id="tr-sync-limit-lbl">立即适配 CPE 月限额（CPE 当前已用 + 本卡可用剩余）</span>
-              </label>
-              <label class="mf-check-row" style="padding-left:22px;">
-                <input id="tr-deduct-reserve" type="checkbox" checked onchange="updateTrafficPreview()" />
-                <span>适配时扣除安全余量（向下取整 GB，防超套）</span>
+                <input id="tr-sync-limit" type="checkbox" checked onchange="updateTrafficPreview()" />
+                <span id="tr-sync-limit-lbl">同步适配 CPE 月限额（CPE 当前已用 + 本卡可用剩余）</span>
               </label>
               <label class="mf-check-row">
                 <input id="tr-auto-adapt" type="checkbox" />
-                <span>开启「自动适配」：以后换卡、校准或重启计数回退时，自动按可用剩余对齐 CPE 月限额</span>
-              </label>
-              <label class="mf-check-row">
-                <input id="tr-sync-flash" type="checkbox" />
-                <span>同步后执行 CPE 流量落盘保存（防断电丢失）</span>
-              </label>
-              <label class="mf-check-row" style="color:var(--mf-muted);">
-                <input id="tr-sync-used" type="checkbox" onchange="updateTrafficPreview()" />
-                <span>同时重置 CPE 原厂已用计数（一般无需勾选，会清空原厂上传/下载细分）</span>
+                <span>自动适配：换卡、校准或重启后自动按可用剩余对齐 CPE 月限额</span>
               </label>
             </div>
           </div>
@@ -1916,11 +1903,8 @@
       document.getElementById('tr-cal-val').value = '';
       document.getElementById('tr-cal-unit').value = 'GB';
       document.getElementById('tr-cal-note').value = '';
-      document.getElementById('tr-sync-used').checked = false;
-      document.getElementById('tr-sync-limit').checked = false;
-      document.getElementById('tr-deduct-reserve').checked = true;
+      document.getElementById('tr-sync-limit').checked = true;
       document.getElementById('tr-auto-adapt').checked = !!d.auto_adapt_cpe_limit;
-      document.getElementById('tr-sync-flash').checked = false;
       setCalMode('none');
 
       // Show SMS quick-fill bar inside modal when editing active SIM and a hint exists
@@ -2021,15 +2005,12 @@
 
       const rawRem = Math.max(0, quotaB - usedB);
       const usableRem = Math.max(0, quotaB - reserveB - usedB);
-      const deduct = document.getElementById('tr-deduct-reserve').checked;
-      const syncUsed = document.getElementById('tr-sync-used').checked;
-      const cpeBaseB = syncUsed ? usedB : Number((lastSnap && lastSnap.month_total_bytes) || 0);
-      const remForCpe = deduct ? usableRem : rawRem;
-      const cpeLimGB = quotaGB > 0 ? Math.max(1, Math.floor((cpeBaseB + remForCpe) / GB)) : 0;
+      const cpeBaseB = Number((lastSnap && lastSnap.month_total_bytes) || 0);
+      const cpeLimGB = quotaGB > 0 ? Math.max(1, Math.floor((cpeBaseB + usableRem) / GB)) : 0;
 
       document.getElementById('tr-sync-limit-lbl').textContent = cpeLimGB > 0
-        ? `立即适配 CPE 月限额：CPE已用 ${fmtBytes(cpeBaseB)} + 剩余 ${fmtBytes(remForCpe)} → 写入 ${cpeLimGB} GB`
-        : '立即适配 CPE 月限额（请先填月套餐总量）';
+        ? `同步适配 CPE 月限额：CPE已用 ${fmtBytes(cpeBaseB)} + 剩余 ${fmtBytes(usableRem)} → 写入 ${cpeLimGB} GB`
+        : '同步适配 CPE 月限额（填写月套餐总量后自动计算）';
 
       const prev = document.getElementById('tr-preview');
       if (quotaGB > 0) {
@@ -2076,22 +2057,24 @@
         const quotaStr = document.getElementById('tr-quota-gb').value.trim();
         const resStr = document.getElementById('tr-reserve-gb').value.trim();
         const calStr = document.getElementById('tr-cal-val').value.trim();
-        const syncLimit = document.getElementById('tr-sync-limit').checked;
+        const quotaNum = quotaStr === '' ? 0 : Number(quotaStr);
+        const isActiveCard = !!(editingProfileObj && editingProfileObj.is_active);
+        const syncLimit = isActiveCard && quotaNum > 0 && document.getElementById('tr-sync-limit').checked;
         const payload = {
           profile_id: editingProfileId,
           alias: document.getElementById('tr-alias').value.trim(),
-          monthly_quota_gb: quotaStr === '' ? 0 : Number(quotaStr),
+          monthly_quota_gb: quotaNum,
           reserve_gb: resStr === '' ? 1 : Number(resStr),
           month_start_day: Number(document.getElementById('tr-start-day').value) || 1,
           calibrate_mode: curCalMode,
           calibrate_unit: document.getElementById('tr-cal-unit').value,
           calibrated_note: document.getElementById('tr-cal-note').value.trim(),
-          sync_used_to_cpe: document.getElementById('tr-sync-used').checked,
+          sync_used_to_cpe: false,
           sync_limit_to_cpe: syncLimit,
-          deduct_reserve: document.getElementById('tr-deduct-reserve').checked,
+          deduct_reserve: true,
           sync_start_day_cpe: syncLimit,
-          save_flash: document.getElementById('tr-sync-flash').checked,
-          auto_adapt_cpe_limit: document.getElementById('tr-auto-adapt').checked
+          save_flash: syncLimit,
+          auto_adapt_cpe_limit: isActiveCard ? document.getElementById('tr-auto-adapt').checked : undefined
         };
         if (curCalMode !== 'none' && calStr !== '') {
           payload.calibrate_value = Number(calStr);
