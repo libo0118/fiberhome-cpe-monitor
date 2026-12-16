@@ -51,6 +51,7 @@ sudo systemctl enable --now cpe-monitor.service
 | `CPE_USERNAME` | `admin` | CPE 登录用户名 |
 | `CPE_PASSWORD` | _(空)_ | CPE 登录密码 |
 | `PUSHPLUS_TOKEN` | _(空)_ | PushPlus 推送 Token（留空则仅归档不推送） |
+| `PUSH_MODE` | `otp` | 微信推送范围：`otp`（默认，仅推送验证码）或 `all`（推送全部新短信） |
 | `SMS_INTERVAL_SEC` | `3` | 新短信检查间隔（秒） |
 | `RF_INTERVAL_SEC` | `30` | 射频与设备信息采样间隔（秒） |
 | `YIELD_MINUTES` | `10` | 检测到其他端登录后台时的自动避让时长（分钟） |

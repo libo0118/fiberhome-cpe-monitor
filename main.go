@@ -57,6 +57,7 @@ func main() {
 	yieldMin := envInt("YIELD_MINUTES", 10)
 	markRead := envBool("MARK_SMS_READ", true)
 	allowWebSettings := envBool("ALLOW_WEB_SETTINGS", true)
+	pushMode := envStr("PUSH_MODE", "otp")
 
 	st, err := store.Open(dbPath)
 	if err != nil {
@@ -97,6 +98,9 @@ func main() {
 	if v := strings.TrimSpace(st.GetMeta("cfg_mark_sms_read")); v != "" {
 		markRead = v == "true" || v == "1"
 	}
+	if v := strings.TrimSpace(st.GetMeta("cfg_push_mode")); v != "" {
+		pushMode = v
+	}
 
 	if st.GetMeta("otp_parser_ver") != "v2" {
 		if err := st.ReextractAllSMS(func(content, phone string) (string, string, string) {
@@ -127,6 +131,7 @@ func main() {
 		YieldDuration:    time.Duration(yieldMin) * time.Minute,
 		MarkSMSRead:      markRead,
 		AllowWebSettings: allowWebSettings,
+		PushMode:         pushMode,
 	}, client, st, pp)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

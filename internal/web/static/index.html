@@ -530,7 +530,15 @@
               </div>
             </div>
             <input id="cfg-push" class="mf-field-input mf-mono" type="password" autocomplete="new-password" placeholder="粘贴 PushPlus Token（留空仅本地存档不推送）" />
-            <div class="mf-field-hint">新短信到达时推送到微信，识别到验证码将直接显示在标题中（如 <code>【验证码 482910】阿里云</code>）。</div>
+            <div class="mf-field-hint">识别到验证码将直接显示在微信推送标题中（如 <code>【验证码 482910】阿里云</code>）。</div>
+          </div>
+          <div class="mf-field">
+            <div class="mf-label-row"><label>微信推送范围</label></div>
+            <div class="mf-seg" style="width:fit-content;">
+              <button type="button" class="mf-seg-btn is-active" data-pmode="otp" onclick="selectPushMode('otp')">仅推送验证码（默认）</button>
+              <button type="button" class="mf-seg-btn" data-pmode="all" onclick="selectPushMode('all')">推送全部短信</button>
+            </div>
+            <div class="mf-field-hint" id="cfg-pmode-hint">仅推送含验证码的短信，普通通知/营销短信仅本地存档不打扰微信。</div>
           </div>
           <div class="mf-form-row3">
             <div class="mf-field">
@@ -673,6 +681,7 @@
     function pushBadgeHTML(p, err) {
       if (p === 1) return '<span class="mf-badge-sm ok">微信已推</span>';
       if (p === 2) return '<span class="mf-badge-sm muted">历史存档</span>';
+      if (p === 3) return '<span class="mf-badge-sm muted" title="当前设置为仅推送验证码，普通短信仅本地存档">仅归档</span>';
       if (p === -1) return `<span class="mf-badge-sm danger" title="${esc(err || '')}">推送失败</span>`;
       return '<span class="mf-badge-sm warn">未推送</span>';
     }
@@ -777,7 +786,7 @@
       document.getElementById('kpi-sms-foot').textContent = `今日收到 ${stats.today_otp || 0} 条验证码 · 累计 ${stats.otp_count || 0} 条`;
       const pb = document.getElementById('kpi-push-badge');
       pb.className = 'mf-badge-sm ' + (d.push_configured ? 'ok' : 'warn');
-      pb.textContent = d.push_configured ? '微信已连' : '未配推送';
+      pb.textContent = d.push_configured ? (d.push_mode === 'all' ? '推全部短信' : '仅推验证码') : '未配推送';
 
       document.getElementById('cnt-all').textContent = stats.total || 0;
       document.getElementById('cnt-otp').textContent = stats.otp_count || 0;
@@ -1149,6 +1158,17 @@
     }
 
     let clearPushPending = false;
+    let selectedPushMode = 'otp';
+
+    function selectPushMode(m) {
+      selectedPushMode = m === 'all' ? 'all' : 'otp';
+      document.querySelectorAll('[data-pmode]').forEach(el => {
+        el.classList.toggle('is-active', el.dataset.pmode === selectedPushMode);
+      });
+      document.getElementById('cfg-pmode-hint').textContent = selectedPushMode === 'all'
+        ? '所有新收到的短信（含验证码与普通通知）都会推送至微信。'
+        : '仅推送含验证码的短信，普通通知/营销短信仅本地存档不打扰微信。';
+    }
 
     async function openSettingsModal() {
       clearPushPending = false;
@@ -1170,6 +1190,7 @@
         pts.textContent = st.has_pushplus_token ? '已配置' : '未配置';
         document.getElementById('btn-clear-push').style.display = st.has_pushplus_token ? 'inline-block' : 'none';
 
+        selectPushMode(st.push_mode || 'otp');
         document.getElementById('cfg-sms-int').value = st.sms_interval_sec || 3;
         document.getElementById('cfg-rf-int').value = st.rf_interval_sec || 30;
         document.getElementById('cfg-yield-min').value = st.yield_minutes || 10;
@@ -1204,6 +1225,7 @@
           cpe_password: document.getElementById('cfg-pass').value,
           pushplus_token: document.getElementById('cfg-push').value.trim(),
           clear_pushplus_token: clearPushPending && !document.getElementById('cfg-push').value.trim(),
+          push_mode: selectedPushMode,
           sms_interval_sec: Number(document.getElementById('cfg-sms-int').value) || 3,
           rf_interval_sec: Number(document.getElementById('cfg-rf-int').value) || 30,
           yield_minutes: Number(document.getElementById('cfg-yield-min').value) || 10,

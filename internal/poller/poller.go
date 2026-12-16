@@ -28,6 +28,7 @@ type Config struct {
 	YieldDuration    time.Duration
 	MarkSMSRead      bool
 	AllowWebSettings bool
+	PushMode         string // "otp" (default) | "all"
 }
 
 type SettingsView struct {
@@ -40,6 +41,7 @@ type SettingsView struct {
 	RFIntervalSec    int    `json:"rf_interval_sec"`
 	YieldMinutes     int    `json:"yield_minutes"`
 	MarkSMSRead      bool   `json:"mark_sms_read"`
+	PushMode         string `json:"push_mode"`
 }
 
 type SettingsUpdate struct {
@@ -53,6 +55,7 @@ type SettingsUpdate struct {
 	RFIntervalSec      int    `json:"rf_interval_sec"`
 	YieldMinutes       int    `json:"yield_minutes"`
 	MarkSMSRead        *bool  `json:"mark_sms_read"`
+	PushMode           string `json:"push_mode"`
 }
 
 type StatusView struct {
@@ -64,6 +67,7 @@ type StatusView struct {
 	SMSIntervalSec int             `json:"sms_interval_sec"`
 	YieldMinutes   int             `json:"yield_minutes"`
 	PushConfigured   bool            `json:"push_configured"`
+	PushMode         string          `json:"push_mode"`
 	AllowWebSettings bool            `json:"allow_web_settings"`
 	CPEHost          string          `json:"cpe_host"`
 	Snapshot       *cpe.Snapshot   `json:"snapshot"`
@@ -105,6 +109,7 @@ func New(cfg Config, client *cpe.Client, st *store.Store, push *notify.PushPlus)
 	if cfg.YieldDuration <= 0 {
 		cfg.YieldDuration = 10 * time.Minute
 	}
+	cfg.PushMode = normalizePushMode(cfg.PushMode)
 	initState := "connecting"
 	if strings.TrimSpace(cfg.CPEPassword) == "" {
 		initState = "unconfigured"
@@ -285,6 +290,7 @@ func (p *Poller) Status() StatusView {
 		SMSIntervalSec: int(p.cfg.SMSInterval.Seconds()),
 		YieldMinutes:   int(p.cfg.YieldDuration.Minutes()),
 		PushConfigured:   p.push.Enabled(),
+		PushMode:         normalizePushMode(p.cfg.PushMode),
 		AllowWebSettings: p.cfg.AllowWebSettings,
 		CPEHost:          p.cfg.CPEHost,
 		Snapshot:       snapCopy,
@@ -493,8 +499,12 @@ func (p *Poller) syncSMSLocked() error {
 		p.stateMu.RLock()
 		pp := p.push
 		markRead := p.cfg.MarkSMSRead
+		pushMode := normalizePushMode(p.cfg.PushMode)
 		p.stateMu.RUnlock()
-		if pp != nil && pp.Enabled() {
+		if pushMode == "otp" && m.OTPCode == "" {
+			log.Printf("[poller] non-OTP SMS archived only (push_mode=otp): sender=%q", m.Sender)
+			_ = p.store.UpdateSMSPushStatus(m.Fingerprint, 3, title, "")
+		} else if pp != nil && pp.Enabled() {
 			if err := pp.SendSMS(title, m.Sender, m.Phone, m.OTPCode, m.Content, m.Time); err != nil {
 				log.Printf("[poller] pushplus send failed: %v", err)
 				_ = p.store.UpdateSMSPushStatus(m.Fingerprint, -1, title, err.Error())
@@ -608,6 +618,7 @@ func (p *Poller) GetSettings() SettingsView {
 		RFIntervalSec:    int(p.cfg.RFInterval.Seconds()),
 		YieldMinutes:     int(p.cfg.YieldDuration.Minutes()),
 		MarkSMSRead:      p.cfg.MarkSMSRead,
+		PushMode:         normalizePushMode(p.cfg.PushMode),
 	}
 }
 
@@ -655,6 +666,9 @@ func (p *Poller) UpdateSettings(u SettingsUpdate) error {
 	if u.MarkSMSRead != nil {
 		newCfg.MarkSMSRead = *u.MarkSMSRead
 	}
+	if strings.TrimSpace(u.PushMode) != "" {
+		newCfg.PushMode = normalizePushMode(u.PushMode)
+	}
 
 	// Persist to SQLite kv_meta (0600 db)
 	_ = p.store.SetMeta("cfg_cpe_host", newCfg.CPEHost)
@@ -677,6 +691,7 @@ func (p *Poller) UpdateSettings(u SettingsUpdate) error {
 	} else {
 		_ = p.store.SetMeta("cfg_mark_sms_read", "false")
 	}
+	_ = p.store.SetMeta("cfg_push_mode", normalizePushMode(newCfg.PushMode))
 
 	credsChanged := newCfg.CPEHost != oldHost || newCfg.CPEUsername != oldUser || newCfg.CPEPassword != oldPass
 
@@ -715,4 +730,11 @@ func (p *Poller) UpdateSettings(u SettingsUpdate) error {
 		p.signalWake()
 	}
 	return nil
+}
+
+func normalizePushMode(m string) string {
+	if strings.EqualFold(strings.TrimSpace(m), "all") {
+		return "all"
+	}
+	return "otp"
 }
