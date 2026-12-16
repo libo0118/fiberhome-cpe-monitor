@@ -1843,13 +1843,20 @@
         bodyEl.innerHTML = `<div style="font-size:12.5px;color:var(--mf-muted);margin-bottom:10px;">正在读取 SIM 卡 ICCID 与流量统计…</div>`;
       }
 
+      const fmtGBCompact = b => {
+        const gb = Number(b || 0) / (1024 * 1024 * 1024);
+        if (gb >= 1) return (Math.abs(gb - Math.round(gb)) < 0.005 ? Math.round(gb) : gb.toFixed(1)) + ' GB';
+        return fmtBytes(b);
+      };
       const cpeHeadroom = Math.max(0, Number(snap.month_limit_bytes || 0) - Number(snap.month_total_bytes || 0));
-      const adaptTag = d.auto_adapt_cpe_limit ? ' · 自动适配' : '';
+      const cpeMonthLabel = d.auto_adapt_cpe_limit
+        ? 'CPE 月限额 <span class="mf-badge-sm ok" style="margin-left:4px;vertical-align:middle;">自动适配</span>'
+        : 'CPE 月限额';
       const cpeMonthText = snap.month_limit_enable
-        ? `已开启 · ${fmtBytes(snap.month_limit_bytes)}${snap.month_exceeded ? '（已达上限）' : `（距限额剩 ${fmtBytes(cpeHeadroom)}）`}${adaptTag}`
-        : (snap.month_limit_bytes > 0 ? `未开启（预设 ${fmtBytes(snap.month_limit_bytes)}）` : '未开启');
+        ? `${fmtGBCompact(snap.month_limit_bytes)}${snap.month_exceeded ? '（已达上限）' : `（剩 ${fmtGBCompact(cpeHeadroom)}）`}`
+        : (snap.month_limit_bytes > 0 ? `未开启（${fmtGBCompact(snap.month_limit_bytes)}）` : '未开启');
       const cpeTodayText = snap.today_limit_enable
-        ? `已开启 · ${fmtBytes(snap.today_limit_bytes)}${snap.today_exceeded ? '（已达上限）' : ''}`
+        ? `${fmtBytes(snap.today_limit_bytes)}${snap.today_exceeded ? '（已达上限）' : ''}`
         : '未开启';
       const calText = sim && sim.calibrated_at
         ? `${fmtCalTime(sim.calibrated_at)}${sim.calibrated_note ? ' · ' + sim.calibrated_note : ''}`
@@ -1857,7 +1864,7 @@
 
       const kvTr = [
         ['今日流量', `${fmtBytes(snap.today_total_bytes)}（↓ ${fmtBytes(snap.today_rx_bytes)} · ↑ ${fmtBytes(snap.today_tx_bytes)}）`, true, ''],
-        ['CPE 月限额', cpeMonthText, true, snap.month_exceeded ? 'danger' : (snap.month_limit_enable ? 'ok' : '')],
+        [cpeMonthLabel, cpeMonthText, true, snap.month_exceeded ? 'danger' : (snap.month_limit_enable ? 'ok' : '')],
         ['CPE 日限额', cpeTodayText, true, snap.today_exceeded ? 'danger' : ''],
         ['最近校准', calText, false, '']
       ];
