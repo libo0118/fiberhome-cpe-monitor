@@ -52,12 +52,51 @@ func main() {
 	cpeUser := envStr("CPE_USERNAME", "admin")
 	cpePass := os.Getenv("CPE_PASSWORD")
 	pushToken := os.Getenv("PUSHPLUS_TOKEN")
+	smsInt := envInt("SMS_INTERVAL_SEC", 3)
+	rfInt := envInt("RF_INTERVAL_SEC", 30)
+	yieldMin := envInt("YIELD_MINUTES", 10)
+	markRead := envBool("MARK_SMS_READ", true)
+	allowWebSettings := envBool("ALLOW_WEB_SETTINGS", true)
 
 	st, err := store.Open(dbPath)
 	if err != nil {
 		log.Fatalf("open store failed: %v", err)
 	}
 	defer st.Close()
+
+	// Web UI saved settings in SQLite take precedence over env defaults
+	if v := strings.TrimSpace(st.GetMeta("cfg_cpe_host")); v != "" {
+		cpeHost = v
+	}
+	if v := strings.TrimSpace(st.GetMeta("cfg_cpe_username")); v != "" {
+		cpeUser = v
+	}
+	if v := st.GetMeta("cfg_cpe_password"); v != "" {
+		if v == "__CLEARED__" {
+			cpePass = ""
+		} else {
+			cpePass = v
+		}
+	}
+	if v := st.GetMeta("cfg_pushplus_token"); v != "" {
+		if v == "__CLEARED__" {
+			pushToken = ""
+		} else {
+			pushToken = strings.TrimSpace(v)
+		}
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(st.GetMeta("cfg_sms_interval_sec"))); err == nil && n >= 2 {
+		smsInt = n
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(st.GetMeta("cfg_rf_interval_sec"))); err == nil && n >= 5 {
+		rfInt = n
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(st.GetMeta("cfg_yield_minutes"))); err == nil && n >= 1 {
+		yieldMin = n
+	}
+	if v := strings.TrimSpace(st.GetMeta("cfg_mark_sms_read")); v != "" {
+		markRead = v == "true" || v == "1"
+	}
 
 	if st.GetMeta("otp_parser_ver") != "v2" {
 		if err := st.ReextractAllSMS(func(content, phone string) (string, string, string) {
@@ -79,14 +118,15 @@ func main() {
 
 	pp := notify.NewPushPlus(pushToken)
 	p := poller.New(poller.Config{
-		CPEHost:       cpeHost,
-		CPEUsername:   cpeUser,
-		CPEPassword:   cpePass,
-		PushPlusToken: pushToken,
-		SMSInterval:   time.Duration(envInt("SMS_INTERVAL_SEC", 3)) * time.Second,
-		RFInterval:    time.Duration(envInt("RF_INTERVAL_SEC", 30)) * time.Second,
-		YieldDuration: time.Duration(envInt("YIELD_MINUTES", 10)) * time.Minute,
-		MarkSMSRead:   envBool("MARK_SMS_READ", true),
+		CPEHost:          cpeHost,
+		CPEUsername:      cpeUser,
+		CPEPassword:      cpePass,
+		PushPlusToken:    pushToken,
+		SMSInterval:      time.Duration(smsInt) * time.Second,
+		RFInterval:       time.Duration(rfInt) * time.Second,
+		YieldDuration:    time.Duration(yieldMin) * time.Minute,
+		MarkSMSRead:      markRead,
+		AllowWebSettings: allowWebSettings,
 	}, client, st, pp)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

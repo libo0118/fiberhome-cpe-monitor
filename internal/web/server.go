@@ -44,6 +44,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/resume", s.handleResume)
 	s.mux.HandleFunc("/api/yield", s.handleYield)
 	s.mux.HandleFunc("/api/reconnect", s.handleReconnect)
+	s.mux.HandleFunc("/api/settings", s.handleSettings)
 	s.mux.HandleFunc("/api/test-push", s.handleTestPush)
 	s.mux.HandleFunc("/api/debug/raw", s.handleDebugRaw)
 }
@@ -174,6 +175,31 @@ func (s *Server) handleReconnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "已触发蜂窝重拨，约 10 秒后自动刷新出口 IP"})
+}
+
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, 200, s.poller.GetSettings())
+	case http.MethodPost, http.MethodPut:
+		var req poller.SettingsUpdate
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, 400, map[string]any{"ok": false, "error": "请求格式无效"})
+			return
+		}
+		if err := s.poller.UpdateSettings(req); err != nil {
+			writeJSON(w, 403, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{
+			"ok":       true,
+			"message":  "配置已保存并即时生效",
+			"settings": s.poller.GetSettings(),
+		})
+	default:
+		writeJSON(w, 405, map[string]any{"ok": false, "error": "method not allowed"})
+	}
 }
 
 func (s *Server) handleTestPush(w http.ResponseWriter, r *http.Request) {

@@ -100,6 +100,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("init schema: %w", err)
 	}
+	_ = os.Chmod(path, 0o600)
 	return &Store{db: db}, nil
 }
 
@@ -115,6 +116,11 @@ func (s *Store) GetMeta(k string) string {
 
 func (s *Store) SetMeta(k, v string) error {
 	_, err := s.db.Exec(`INSERT INTO kv_meta(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, k, v)
+	return err
+}
+
+func (s *Store) DeleteMeta(k string) error {
+	_, err := s.db.Exec(`DELETE FROM kv_meta WHERE k = ?`, k)
 	return err
 }
 

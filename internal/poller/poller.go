@@ -25,8 +25,34 @@ type Config struct {
 	PushPlusToken string
 	SMSInterval   time.Duration
 	RFInterval    time.Duration
-	YieldDuration time.Duration
-	MarkSMSRead   bool
+	YieldDuration    time.Duration
+	MarkSMSRead      bool
+	AllowWebSettings bool
+}
+
+type SettingsView struct {
+	AllowWebSettings bool   `json:"allow_web_settings"`
+	CPEHost          string `json:"cpe_host"`
+	CPEUsername      string `json:"cpe_username"`
+	HasCPEPassword   bool   `json:"has_cpe_password"`
+	HasPushPlusToken bool   `json:"has_pushplus_token"`
+	SMSIntervalSec   int    `json:"sms_interval_sec"`
+	RFIntervalSec    int    `json:"rf_interval_sec"`
+	YieldMinutes     int    `json:"yield_minutes"`
+	MarkSMSRead      bool   `json:"mark_sms_read"`
+}
+
+type SettingsUpdate struct {
+	CPEHost            string `json:"cpe_host"`
+	CPEUsername        string `json:"cpe_username"`
+	CPEPassword        string `json:"cpe_password"`
+	ClearCPEPassword   bool   `json:"clear_cpe_password"`
+	PushPlusToken      string `json:"pushplus_token"`
+	ClearPushPlusToken bool   `json:"clear_pushplus_token"`
+	SMSIntervalSec     int    `json:"sms_interval_sec"`
+	RFIntervalSec      int    `json:"rf_interval_sec"`
+	YieldMinutes       int    `json:"yield_minutes"`
+	MarkSMSRead        *bool  `json:"mark_sms_read"`
 }
 
 type StatusView struct {
@@ -37,8 +63,9 @@ type StatusView struct {
 	LastSyncAt     int64           `json:"last_sync_at"`
 	SMSIntervalSec int             `json:"sms_interval_sec"`
 	YieldMinutes   int             `json:"yield_minutes"`
-	PushConfigured bool            `json:"push_configured"`
-	CPEHost        string          `json:"cpe_host"`
+	PushConfigured   bool            `json:"push_configured"`
+	AllowWebSettings bool            `json:"allow_web_settings"`
+	CPEHost          string          `json:"cpe_host"`
 	Snapshot       *cpe.Snapshot   `json:"snapshot"`
 	SMSStats       store.SMSStats  `json:"sms_stats"`
 	LatestOTP      *store.SMSRecord `json:"latest_otp"`
@@ -98,7 +125,8 @@ func (p *Poller) Run(ctx context.Context) {
 	p.refreshPublicIP()
 	p.fetchUnauthBasicInfo()
 
-	ticker := time.NewTicker(p.cfg.SMSInterval)
+	curInterval := p.getSMSInterval()
+	ticker := time.NewTicker(curInterval)
 	defer ticker.Stop()
 
 	// Run initial tick immediately
@@ -112,8 +140,16 @@ func (p *Poller) Run(ctx context.Context) {
 			p.cpeMu.Unlock()
 			return
 		case <-ticker.C:
+			if next := p.getSMSInterval(); next != curInterval {
+				curInterval = next
+				ticker.Reset(curInterval)
+			}
 			p.tick(false)
 		case <-p.wakeCh:
+			if next := p.getSMSInterval(); next != curInterval {
+				curInterval = next
+				ticker.Reset(curInterval)
+			}
 			p.tick(true)
 		}
 	}
@@ -198,12 +234,15 @@ func (p *Poller) ReconnectCellular() error {
 }
 
 func (p *Poller) SendTestPush() error {
-	if !p.push.Enabled() {
+	p.stateMu.RLock()
+	pp := p.push
+	p.stateMu.RUnlock()
+	if pp == nil || !pp.Enabled() {
 		return errors.New("尚未配置 PushPlus Token")
 	}
 	title := cpe.BuildPushTitle("CPE 监控台测试", "839204")
 	nowStr := time.Now().Format("2006-01-02 15:04:05")
-	return p.push.SendSMS(
+	return pp.SendSMS(
 		title,
 		"CPE 监控台测试",
 		"cpe-monitor",
@@ -245,8 +284,9 @@ func (p *Poller) Status() StatusView {
 		LastSyncAt:     unixOrZero(p.lastSyncAt),
 		SMSIntervalSec: int(p.cfg.SMSInterval.Seconds()),
 		YieldMinutes:   int(p.cfg.YieldDuration.Minutes()),
-		PushConfigured: p.push.Enabled(),
-		CPEHost:        p.cfg.CPEHost,
+		PushConfigured:   p.push.Enabled(),
+		AllowWebSettings: p.cfg.AllowWebSettings,
+		CPEHost:          p.cfg.CPEHost,
 		Snapshot:       snapCopy,
 		SMSStats:       p.store.SMSStats(),
 		LatestOTP:      latestOTP,
@@ -292,19 +332,20 @@ func (p *Poller) fetchUnauthBasicInfo() {
 }
 
 func (p *Poller) tick(forceFull bool) {
-	if strings.TrimSpace(p.cfg.CPEPassword) == "" {
-		if time.Since(p.lastIPSync) >= 2*time.Minute {
-			p.refreshPublicIP()
-		}
-		return
-	}
-
 	p.stateMu.RLock()
+	cfg := p.cfg
 	yieldUntil := p.yieldUntil
 	lastRF := p.lastRFSync
 	lastSMS := p.lastSMSSync
 	lastIP := p.lastIPSync
 	p.stateMu.RUnlock()
+
+	if strings.TrimSpace(cfg.CPEPassword) == "" {
+		if time.Since(lastIP) >= 2*time.Minute {
+			p.refreshPublicIP()
+		}
+		return
+	}
 
 	now := time.Now()
 	if now.Before(yieldUntil) {
@@ -346,7 +387,7 @@ func (p *Poller) tick(forceFull bool) {
 	}
 
 	// 2) Full RF + CA + Device + Traffic snapshot every RFInterval (default 30s)
-	if forceFull || now.Sub(lastRF) >= p.cfg.RFInterval {
+	if forceFull || now.Sub(lastRF) >= cfg.RFInterval {
 		snap, raw, err := p.client.FetchSnapshot()
 		if err != nil {
 			p.handleAuthErr(err)
@@ -391,10 +432,13 @@ func (p *Poller) ensureLoginLocked() error {
 	if p.client.IsLoggedInFlag() {
 		return nil
 	}
-	if err := p.client.Login(p.cfg.CPEUsername, p.cfg.CPEPassword); err != nil {
+	p.stateMu.RLock()
+	u, pw, h := p.cfg.CPEUsername, p.cfg.CPEPassword, p.cfg.CPEHost
+	p.stateMu.RUnlock()
+	if err := p.client.Login(u, pw); err != nil {
 		return err
 	}
-	log.Printf("[poller] logged in to FiberHome CPE %s", p.cfg.CPEHost)
+	log.Printf("[poller] logged in to FiberHome CPE %s", h)
 	return nil
 }
 
@@ -446,8 +490,12 @@ func (p *Poller) syncSMSLocked() error {
 
 		// Brand-new incoming SMS -> push to PushPlus immediately!
 		log.Printf("[poller] new SMS detected: sender=%q phone=%q otp=%q", m.Sender, m.Phone, m.OTPCode)
-		if p.push.Enabled() {
-			if err := p.push.SendSMS(title, m.Sender, m.Phone, m.OTPCode, m.Content, m.Time); err != nil {
+		p.stateMu.RLock()
+		pp := p.push
+		markRead := p.cfg.MarkSMSRead
+		p.stateMu.RUnlock()
+		if pp != nil && pp.Enabled() {
+			if err := pp.SendSMS(title, m.Sender, m.Phone, m.OTPCode, m.Content, m.Time); err != nil {
 				log.Printf("[poller] pushplus send failed: %v", err)
 				_ = p.store.UpdateSMSPushStatus(m.Fingerprint, -1, title, err.Error())
 			} else {
@@ -457,7 +505,7 @@ func (p *Poller) syncSMSLocked() error {
 		} else {
 			_ = p.store.UpdateSMSPushStatus(m.Fingerprint, 0, title, "PushPlus Token 未配置")
 		}
-		if p.cfg.MarkSMSRead && !m.IsRead && m.CPEID != "" {
+		if markRead && !m.IsRead && m.CPEID != "" {
 			_ = p.client.MarkSMSRead(m.CPEID)
 		}
 	}
@@ -536,4 +584,135 @@ func (p *Poller) refreshPublicIP() {
 func unixOrZero(t time.Time) int64 {
 	if t.IsZero() { return 0 }
 	return t.Unix()
+}
+
+func (p *Poller) getSMSInterval() time.Duration {
+	p.stateMu.RLock()
+	defer p.stateMu.RUnlock()
+	if p.cfg.SMSInterval <= 0 {
+		return 3 * time.Second
+	}
+	return p.cfg.SMSInterval
+}
+
+func (p *Poller) GetSettings() SettingsView {
+	p.stateMu.RLock()
+	defer p.stateMu.RUnlock()
+	return SettingsView{
+		AllowWebSettings: p.cfg.AllowWebSettings,
+		CPEHost:          p.cfg.CPEHost,
+		CPEUsername:      p.cfg.CPEUsername,
+		HasCPEPassword:   strings.TrimSpace(p.cfg.CPEPassword) != "",
+		HasPushPlusToken: p.push != nil && p.push.Enabled(),
+		SMSIntervalSec:   int(p.cfg.SMSInterval.Seconds()),
+		RFIntervalSec:    int(p.cfg.RFInterval.Seconds()),
+		YieldMinutes:     int(p.cfg.YieldDuration.Minutes()),
+		MarkSMSRead:      p.cfg.MarkSMSRead,
+	}
+}
+
+func (p *Poller) UpdateSettings(u SettingsUpdate) error {
+	p.stateMu.RLock()
+	allowed := p.cfg.AllowWebSettings
+	newCfg := p.cfg
+	oldHost := p.cfg.CPEHost
+	oldUser := p.cfg.CPEUsername
+	oldPass := p.cfg.CPEPassword
+	p.stateMu.RUnlock()
+
+	if !allowed {
+		return errors.New("当前服务已禁用网页修改配置（ALLOW_WEB_SETTINGS=false）")
+	}
+
+	if host := strings.TrimSpace(u.CPEHost); host != "" {
+		if !strings.HasPrefix(host, "http://") && !strings.HasPrefix(host, "https://") {
+			host = "http://" + host
+		}
+		newCfg.CPEHost = strings.TrimRight(host, "/")
+	}
+	if user := strings.TrimSpace(u.CPEUsername); user != "" {
+		newCfg.CPEUsername = user
+	}
+	if u.ClearCPEPassword {
+		newCfg.CPEPassword = ""
+	} else if u.CPEPassword != "" {
+		newCfg.CPEPassword = u.CPEPassword
+	}
+	if u.ClearPushPlusToken {
+		newCfg.PushPlusToken = ""
+	} else if tok := strings.TrimSpace(u.PushPlusToken); tok != "" {
+		newCfg.PushPlusToken = tok
+	}
+	if u.SMSIntervalSec >= 2 && u.SMSIntervalSec <= 300 {
+		newCfg.SMSInterval = time.Duration(u.SMSIntervalSec) * time.Second
+	}
+	if u.RFIntervalSec >= 5 && u.RFIntervalSec <= 3600 {
+		newCfg.RFInterval = time.Duration(u.RFIntervalSec) * time.Second
+	}
+	if u.YieldMinutes >= 1 && u.YieldMinutes <= 120 {
+		newCfg.YieldDuration = time.Duration(u.YieldMinutes) * time.Minute
+	}
+	if u.MarkSMSRead != nil {
+		newCfg.MarkSMSRead = *u.MarkSMSRead
+	}
+
+	// Persist to SQLite kv_meta (0600 db)
+	_ = p.store.SetMeta("cfg_cpe_host", newCfg.CPEHost)
+	_ = p.store.SetMeta("cfg_cpe_username", newCfg.CPEUsername)
+	if newCfg.CPEPassword != "" {
+		_ = p.store.SetMeta("cfg_cpe_password", newCfg.CPEPassword)
+	} else if u.ClearCPEPassword {
+		_ = p.store.SetMeta("cfg_cpe_password", "__CLEARED__")
+	}
+	if newCfg.PushPlusToken != "" {
+		_ = p.store.SetMeta("cfg_pushplus_token", newCfg.PushPlusToken)
+	} else if u.ClearPushPlusToken {
+		_ = p.store.SetMeta("cfg_pushplus_token", "__CLEARED__")
+	}
+	_ = p.store.SetMeta("cfg_sms_interval_sec", fmt.Sprintf("%d", int(newCfg.SMSInterval.Seconds())))
+	_ = p.store.SetMeta("cfg_rf_interval_sec", fmt.Sprintf("%d", int(newCfg.RFInterval.Seconds())))
+	_ = p.store.SetMeta("cfg_yield_minutes", fmt.Sprintf("%d", int(newCfg.YieldDuration.Minutes())))
+	if newCfg.MarkSMSRead {
+		_ = p.store.SetMeta("cfg_mark_sms_read", "true")
+	} else {
+		_ = p.store.SetMeta("cfg_mark_sms_read", "false")
+	}
+
+	credsChanged := newCfg.CPEHost != oldHost || newCfg.CPEUsername != oldUser || newCfg.CPEPassword != oldPass
+
+	if credsChanged {
+		p.cpeMu.Lock()
+		p.client.Logout()
+		if newCfg.CPEHost != oldHost {
+			if nc, err := cpe.NewClient(newCfg.CPEHost); err == nil {
+				p.client = nc
+			}
+		} else {
+			p.client.ResetSession()
+		}
+		p.cpeMu.Unlock()
+	}
+
+	p.stateMu.Lock()
+	p.cfg = newCfg
+	p.push = notify.NewPushPlus(newCfg.PushPlusToken)
+	p.yieldUntil = time.Time{}
+	if strings.TrimSpace(newCfg.CPEPassword) == "" {
+		p.state = "unconfigured"
+		p.lastError = ""
+	} else if credsChanged || p.state == "unconfigured" || p.state == "error" || p.state == "yielding" {
+		p.state = "connecting"
+		p.lastError = ""
+		p.lastRFSync = time.Time{}
+		p.lastSMSSync = time.Time{}
+	}
+	p.stateMu.Unlock()
+
+	log.Printf("[poller] settings updated via web UI (host=%s user=%s has_pass=%v pushplus=%v)",
+		newCfg.CPEHost, newCfg.CPEUsername, newCfg.CPEPassword != "", p.push.Enabled())
+
+	if strings.TrimSpace(newCfg.CPEPassword) != "" {
+		p.signalWake()
+	}
+	return nil
 }

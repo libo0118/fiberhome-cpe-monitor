@@ -232,6 +232,20 @@
     .mf-modal-body p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--mf-muted); }
     .mf-modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 22px 16px; border-top: 1px solid var(--mf-border); background: var(--mf-card-subtle); }
 
+    .mf-modal-lg { width: min(500px, 95vw); }
+    .mf-form-grid { display: flex; flex-direction: column; gap: 13px; margin-top: 12px; }
+    .mf-form-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mf-form-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .mf-field { display: flex; flex-direction: column; gap: 5px; }
+    .mf-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--mf-ink); }
+    .mf-field-input { width: 100%; background: var(--mf-card-subtle); border: 1px solid var(--mf-border); color: var(--mf-ink); border-radius: 9px; padding: 7px 10px; font: inherit; font-size: 13px; outline: none; transition: border-color 0.14s ease, background 0.14s ease; }
+    .mf-field-input:focus { border-color: var(--mf-accent); background: var(--mf-card); }
+    .mf-field-hint { font-size: 11.5px; color: var(--mf-muted); line-height: 1.45; }
+    .mf-check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mf-ink); cursor: pointer; user-select: none; padding-top: 2px; }
+    .mf-check-row input { accent-color: var(--mf-primary); width: 15px; height: 15px; cursor: pointer; }
+    .mf-link-btn { border: 0; background: transparent; color: var(--mf-muted); font: inherit; font-size: 11.5px; cursor: pointer; padding: 0; text-decoration: underline; }
+    .mf-link-btn:hover { color: var(--mf-danger); }
+
     .mf-toast { position: fixed; right: 20px; bottom: 20px; z-index: 1000; background: var(--mf-primary); color: var(--mf-primary-fg); padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 500; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; max-width: 90vw; }
     .mf-toast.is-show { opacity: 1; transform: translateY(0); }
 
@@ -265,6 +279,10 @@
           <button class="mf-btn mf-btn-icon" onclick="toggleDarkMode()" title="切换日间 / 夜间模式">
             <svg id="theme-ico" class="mf-ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
           </button>
+          <button id="btn-settings" class="mf-btn" onclick="openSettingsModal()" style="display:none">
+            <svg class="mf-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+            设置
+          </button>
           <button class="mf-btn" onclick="openReconnectModal()">
             <svg class="mf-ico" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 014-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 01-4 4H3"/></svg>
             重拨换 IP
@@ -284,11 +302,12 @@
       </div>
 
       <div id="setup-box" class="mf-setup-box">
-        <div style="font-weight:600;font-size:14px;">尚未配置 CPE 登录凭据</div>
-        <div style="font-size:12.5px;color:var(--mf-muted);margin-top:3px;">请在本地终端执行以下命令交互录入 CPE 账号密码与 PushPlus Token（写入 0600 权限配置文件后自动生效）：</div>
-        <div class="mf-setup-cmd">
-          <span id="setup-cmd-text">sudo /usr/local/bin/init-cpe-monitor</span>
-          <button class="mf-btn mf-btn-xs" onclick="copyText(document.getElementById('setup-cmd-text').textContent)">复制命令</button>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:650;font-size:14px;">首次使用：请配置 CPE 登录凭据与微信推送</div>
+            <div style="font-size:12.5px;color:var(--mf-muted);margin-top:3px;">配置将安全保存在本机 0600 权限 SQLite 中，保存后立即生效，无需重启服务。</div>
+          </div>
+          <button class="mf-btn mf-btn-primary" onclick="openSettingsModal()">立即配置</button>
         </div>
       </div>
 
@@ -475,6 +494,67 @@
     </div>
   </div>
 
+  <div id="settings-modal" class="mf-modal-bg" onclick="if(event.target===this) closeSettingsModal()">
+    <div class="mf-modal mf-modal-lg">
+      <div class="mf-modal-body">
+        <h4>CPE 与微信推送设置</h4>
+        <p>凭据仅保存在服务端 0600 权限数据库中，页面不回显明文；密码与 Token 留空表示保持当前配置不变。</p>
+        <div class="mf-form-grid">
+          <div class="mf-field">
+            <div class="mf-label-row"><label for="cfg-host">CPE 管理地址</label></div>
+            <input id="cfg-host" class="mf-field-input mf-mono" type="text" placeholder="http://192.168.8.1" />
+          </div>
+          <div class="mf-form-row2">
+            <div class="mf-field">
+              <div class="mf-label-row"><label for="cfg-user">CPE 用户名</label></div>
+              <input id="cfg-user" class="mf-field-input mf-mono" type="text" placeholder="admin" />
+            </div>
+            <div class="mf-field">
+              <div class="mf-label-row">
+                <label for="cfg-pass">CPE 管理密码</label>
+                <span id="cfg-pass-state" class="mf-badge-sm muted">未配置</span>
+              </div>
+              <input id="cfg-pass" class="mf-field-input" type="password" autocomplete="new-password" placeholder="请输入 CPE 管理密码" />
+            </div>
+          </div>
+          <div class="mf-field">
+            <div class="mf-label-row">
+              <label for="cfg-push">PushPlus Token（微信推送）</label>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span id="cfg-push-state" class="mf-badge-sm muted">未配置</span>
+                <button id="btn-clear-push" type="button" class="mf-link-btn" onclick="markClearPush()" style="display:none">清除 Token</button>
+              </div>
+            </div>
+            <input id="cfg-push" class="mf-field-input mf-mono" type="password" autocomplete="new-password" placeholder="粘贴 PushPlus Token（留空仅本地存档不推送）" />
+            <div class="mf-field-hint">新短信到达时推送到微信，识别到验证码将直接显示在标题中（如 <code>【验证码 482910】阿里云</code>）。</div>
+          </div>
+          <div class="mf-form-row3">
+            <div class="mf-field">
+              <div class="mf-label-row"><label for="cfg-sms-int">短信轮询 (秒)</label></div>
+              <input id="cfg-sms-int" class="mf-field-input mf-mono" type="number" min="2" max="300" />
+            </div>
+            <div class="mf-field">
+              <div class="mf-label-row"><label for="cfg-rf-int">射频采样 (秒)</label></div>
+              <input id="cfg-rf-int" class="mf-field-input mf-mono" type="number" min="5" max="3600" />
+            </div>
+            <div class="mf-field">
+              <div class="mf-label-row"><label for="cfg-yield-min">避让时长 (分)</label></div>
+              <input id="cfg-yield-min" class="mf-field-input mf-mono" type="number" min="1" max="120" />
+            </div>
+          </div>
+          <label class="mf-check-row">
+            <input id="cfg-mark-read" type="checkbox" checked />
+            <span>收到新短信并归档/推送后自动在 CPE 端标为已读</span>
+          </label>
+        </div>
+      </div>
+      <div class="mf-modal-foot">
+        <button class="mf-btn" onclick="closeSettingsModal()">取消</button>
+        <button id="btn-save-settings" class="mf-btn mf-btn-primary" onclick="saveSettings()">保存并生效</button>
+      </div>
+    </div>
+  </div>
+
   <div id="reconnect-modal" class="mf-modal-bg" onclick="if(event.target===this) closeReconnectModal()">
     <div class="mf-modal">
       <div class="mf-modal-body">
@@ -619,6 +699,7 @@
       yieldEndUnix = d.yield_until || 0;
 
       document.getElementById('setup-box').classList.toggle('is-show', d.state === 'unconfigured');
+      document.getElementById('btn-settings').style.display = d.allow_web_settings ? 'inline-flex' : 'none';
 
       const parts = [];
       if (d.state === 'watching') {
@@ -1061,6 +1142,87 @@
       const res = await fetch('/api/test-push', { method: 'POST' });
       const d = await res.json();
       toast(res.ok ? (d.message || '测试推送已发送') : ('推送失败：' + (d.error || '')));
+    }
+
+    let clearPushPending = false;
+
+    async function openSettingsModal() {
+      clearPushPending = false;
+      try {
+        const res = await fetch('/api/settings');
+        const st = await res.json();
+        document.getElementById('cfg-host').value = st.cpe_host || 'http://192.168.8.1';
+        document.getElementById('cfg-user').value = st.cpe_username || 'admin';
+        document.getElementById('cfg-pass').value = '';
+        document.getElementById('cfg-pass').placeholder = st.has_cpe_password ? '已配置，留空保持不变' : '请输入 CPE 管理密码';
+        const ps = document.getElementById('cfg-pass-state');
+        ps.className = 'mf-badge-sm ' + (st.has_cpe_password ? 'ok' : 'warn');
+        ps.textContent = st.has_cpe_password ? '已配置' : '未配置';
+
+        document.getElementById('cfg-push').value = '';
+        document.getElementById('cfg-push').placeholder = st.has_pushplus_token ? '已配置，留空保持不变' : '粘贴 PushPlus Token（留空仅本地存档）';
+        const pts = document.getElementById('cfg-push-state');
+        pts.className = 'mf-badge-sm ' + (st.has_pushplus_token ? 'ok' : 'muted');
+        pts.textContent = st.has_pushplus_token ? '已配置' : '未配置';
+        document.getElementById('btn-clear-push').style.display = st.has_pushplus_token ? 'inline-block' : 'none';
+
+        document.getElementById('cfg-sms-int').value = st.sms_interval_sec || 3;
+        document.getElementById('cfg-rf-int').value = st.rf_interval_sec || 30;
+        document.getElementById('cfg-yield-min').value = st.yield_minutes || 10;
+        document.getElementById('cfg-mark-read').checked = st.mark_sms_read !== false;
+        document.getElementById('settings-modal').classList.add('is-open');
+      } catch (e) {
+        toast('加载配置失败');
+      }
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settings-modal').classList.remove('is-open');
+    }
+
+    function markClearPush() {
+      clearPushPending = true;
+      document.getElementById('cfg-push').value = '';
+      document.getElementById('cfg-push').placeholder = '保存后将清除现有 Token';
+      const pts = document.getElementById('cfg-push-state');
+      pts.className = 'mf-badge-sm danger';
+      pts.textContent = '待清除';
+      document.getElementById('btn-clear-push').style.display = 'none';
+    }
+
+    async function saveSettings() {
+      const btn = document.getElementById('btn-save-settings');
+      btn.disabled = true;
+      try {
+        const payload = {
+          cpe_host: document.getElementById('cfg-host').value.trim(),
+          cpe_username: document.getElementById('cfg-user').value.trim(),
+          cpe_password: document.getElementById('cfg-pass').value,
+          pushplus_token: document.getElementById('cfg-push').value.trim(),
+          clear_pushplus_token: clearPushPending && !document.getElementById('cfg-push').value.trim(),
+          sms_interval_sec: Number(document.getElementById('cfg-sms-int').value) || 3,
+          rf_interval_sec: Number(document.getElementById('cfg-rf-int').value) || 30,
+          yield_minutes: Number(document.getElementById('cfg-yield-min').value) || 10,
+          mark_sms_read: document.getElementById('cfg-mark-read').checked
+        };
+        const res = await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const d = await res.json();
+        if (!res.ok) {
+          toast('保存失败：' + (d.error || '未知错误'));
+        } else {
+          closeSettingsModal();
+          toast(d.message || '配置已保存并生效');
+          setTimeout(() => { loadOverview(); loadSms(); loadHistory(); }, 1500);
+        }
+      } catch (e) {
+        toast('保存请求失败');
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     function openReconnectModal() { document.getElementById('reconnect-modal').classList.add('is-open'); }
