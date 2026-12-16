@@ -46,6 +46,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/reconnect", s.handleReconnect)
 	s.mux.HandleFunc("/api/reboot", s.handleReboot)
 	s.mux.HandleFunc("/api/sms/send", s.handleSendSMS)
+	s.mux.HandleFunc("/api/traffic/profile", s.handleTrafficProfile)
+	s.mux.HandleFunc("/api/traffic/cpe-limits", s.handleCPETrafficLimits)
+	s.mux.HandleFunc("/api/traffic/dismiss-hint", s.handleDismissTrafficHint)
 	s.mux.HandleFunc("/api/settings", s.handleSettings)
 	s.mux.HandleFunc("/api/test-push", s.handleTestPush)
 	s.mux.HandleFunc("/api/debug/raw", s.handleDebugRaw)
@@ -247,6 +250,72 @@ func (s *Server) handleTestPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "已发送测试微信推送（标题：【验证码 839204】CPE 监控台测试）"})
+}
+
+func (s *Server) handleTrafficProfile(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodPost, http.MethodPut:
+		var req poller.TrafficProfileUpdateReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, 400, map[string]any{"ok": false, "error": "请求格式无效"})
+			return
+		}
+		view, err := s.poller.UpdateSIMTrafficProfile(req)
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "message": "SIM 卡流量档案与校准已保存", "profile": view})
+	case http.MethodDelete:
+		id := r.URL.Query().Get("id")
+		if err := s.poller.DeleteSIMProfile(id); err != nil {
+			writeJSON(w, 400, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "message": "已删除历史 SIM 卡档案"})
+	default:
+		writeJSON(w, 405, map[string]any{"ok": false, "error": "method not allowed"})
+	}
+}
+
+func (s *Server) handleCPETrafficLimits(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	var req poller.CPETrafficLimitsReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, 400, map[string]any{"ok": false, "error": "请求格式无效"})
+		return
+	}
+	if err := s.poller.UpdateCPETrafficLimits(req); err != nil {
+		writeJSON(w, 400, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	msg := "CPE 原厂流量限制已更新"
+	if req.SaveFlash && req.MonthLimitEnable == nil && req.TodayLimitEnable == nil && req.MonthStartDay == nil {
+		msg = "已触发 CPE 流量统计落盘保存"
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": msg})
+}
+
+func (s *Server) handleDismissTrafficHint(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	var req struct {
+		SMSID int64 `json:"sms_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, 400, map[string]any{"ok": false, "error": "请求格式无效"})
+		return
+	}
+	if err := s.poller.DismissTrafficSMSHint(req.SMSID); err != nil {
+		writeJSON(w, 400, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 func (s *Server) handleDebugRaw(w http.ResponseWriter, r *http.Request) {

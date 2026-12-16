@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/cookiejar"
 	"regexp"
@@ -142,6 +143,15 @@ type Snapshot struct {
 	MonthTotalBytes int64 `json:"month_total_bytes"`
 	SpeedRxBytes    int64 `json:"speed_rx_bytes"`
 	SpeedTxBytes    int64 `json:"speed_tx_bytes"`
+
+	// CPE Traffic Limits & Billing Reset Day
+	TodayLimitEnable bool  `json:"today_limit_enable"`
+	TodayLimitBytes  int64 `json:"today_limit_bytes"`
+	TodayExceeded    bool  `json:"today_exceeded"`
+	MonthLimitEnable bool  `json:"month_limit_enable"`
+	MonthLimitBytes  int64 `json:"month_limit_bytes"`
+	MonthExceeded    bool  `json:"month_exceeded"`
+	MonthStartDay    int   `json:"month_start_day"`
 
 	// Modem, SIM, WAN IPv6, Antenna, LockCell, TimedReboot
 	ModemModel      string `json:"modem_model"`
@@ -553,6 +563,13 @@ func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
 		"MonthTotalBytes":    "X_FH_MobileNetwork.TrafficStats.MonthTotalBytes",
 		"SpeedRxBytes":       "X_FH_MobileNetwork.TrafficStats.SpeedRxBytes",
 		"SpeedTxBytes":       "X_FH_MobileNetwork.TrafficStats.SpeedTxBytes",
+		"TodayThresholdSwitch": "X_FH_MobileNetwork.TrafficStats.TodayThresholdSwitch",
+		"TodayThresholdBytes":  "X_FH_MobileNetwork.TrafficStats.TodayThresholdBytes",
+		"TodayExcceed":         "X_FH_MobileNetwork.TrafficStats.TodayExcceed",
+		"MonthThresholdSwitch": "X_FH_MobileNetwork.TrafficStats.monthThresholdSwitch",
+		"MonthThresholdBytes":  "X_FH_MobileNetwork.TrafficStats.MonthThresholdBytes",
+		"MonthExcceed":         "X_FH_MobileNetwork.TrafficStats.MonthExcceed",
+		"MonthStartDay":        "X_FH_MobileNetwork.TrafficStats.MonthStartDay",
 		"LockBandEnable":     "X_FH_MobileNetwork.NetworkSettings.LockBandEnable",
 		"NRLockBAND":         "X_FH_MobileNetwork.NetworkSettings.NRLockBAND",
 		"LTELockBAND":        "X_FH_MobileNetwork.NetworkSettings.LTELockBAND",
@@ -666,6 +683,13 @@ func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
 		MonthTotalBytes: parseInt64(g1["MonthTotalBytes"]),
 		SpeedRxBytes:    parseInt64(g1["SpeedRxBytes"]),
 		SpeedTxBytes:    parseInt64(g1["SpeedTxBytes"]),
+		TodayLimitEnable: strings.TrimSpace(g1["TodayThresholdSwitch"]) == "1",
+		TodayLimitBytes:  parseBytesInt64(g1["TodayThresholdBytes"]),
+		TodayExceeded:    strings.TrimSpace(g1["TodayExcceed"]) == "1",
+		MonthLimitEnable: strings.TrimSpace(g1["MonthThresholdSwitch"]) == "1",
+		MonthLimitBytes:  parseBytesInt64(g1["MonthThresholdBytes"]),
+		MonthExceeded:    strings.TrimSpace(g1["MonthExcceed"]) == "1",
+		MonthStartDay:    int(parseInt64(g1["MonthStartDay"])),
 	}
 	if snap.TodayTotalBytes == 0 {
 		snap.TodayTotalBytes = snap.TodayRxBytes + snap.TodayTxBytes
@@ -1123,6 +1147,102 @@ func (c *Client) RebootCPE() error {
 	}
 	c.ResetSession()
 	return nil
+}
+
+func (c *Client) CalibrateMonthTraffic(usedBytes int64) error {
+	if usedBytes < 0 {
+		usedBytes = 0
+	}
+	txt, err := c.postEncrypted("/fh_api/tmp/FHAPIS", "traffic_clear_calibration", map[string]string{
+		"action":         "calibration",
+		"calibrationVal": strconv.FormatInt(usedBytes, 10),
+	}, true)
+	if err != nil {
+		return fmt.Errorf("calibrate month traffic: %w", err)
+	}
+	if txt != "" {
+		var res struct {
+			Success any `json:"success"`
+		}
+		if err := json.Unmarshal([]byte(txt), &res); err == nil && res.Success != nil {
+			s := strings.ToLower(strings.TrimSpace(asStr(res.Success)))
+			if s != "" && s != "true" && s != "0" && s != "1" {
+				return fmt.Errorf("CPE 流量校准返回异常 (success=%s)", s)
+			}
+		}
+	}
+	return nil
+}
+
+func (c *Client) SaveTrafficToFlash() error {
+	_, err := c.postEncrypted("/fh_api/tmp/FHAPIS", "do_cmd_web", map[string]string{"key": "RECORD_MESSAGE_WEB"}, true)
+	if err != nil {
+		return fmt.Errorf("save traffic to flash: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) SetTrafficLimits(monthStartDay *int, monthEnable *bool, monthLimitBytes *int64, todayEnable *bool, todayLimitBytes *int64) error {
+	urls := map[string]string{}
+	vals := map[string]string{}
+	if monthStartDay != nil {
+		d := *monthStartDay
+		if d < 1 || d > 28 {
+			return fmt.Errorf("结算起始日须在 1–28 之间")
+		}
+		urls["MonthStartDay"] = "X_FH_MobileNetwork.TrafficStats.MonthStartDay"
+		vals["MonthStartDay"] = strconv.Itoa(d)
+	}
+	if monthEnable != nil {
+		urls["MonthTrafficSwitch"] = "X_FH_MobileNetwork.TrafficStats.monthThresholdSwitch"
+		if *monthEnable {
+			vals["MonthTrafficSwitch"] = "1"
+		} else {
+			vals["MonthTrafficSwitch"] = "0"
+		}
+	}
+	if monthLimitBytes != nil {
+		v := *monthLimitBytes
+		if v < 0 {
+			v = 0
+		}
+		urls["MonthTrafficInput"] = "X_FH_MobileNetwork.TrafficStats.MonthThresholdBytes"
+		vals["MonthTrafficInput"] = strconv.FormatInt(v, 10)
+	}
+	if todayEnable != nil {
+		urls["DayTrafficSwitch"] = "X_FH_MobileNetwork.TrafficStats.TodayThresholdSwitch"
+		if *todayEnable {
+			vals["DayTrafficSwitch"] = "1"
+		} else {
+			vals["DayTrafficSwitch"] = "0"
+		}
+	}
+	if todayLimitBytes != nil {
+		v := *todayLimitBytes
+		if v < 0 {
+			v = 0
+		}
+		urls["DayTrafficInput"] = "X_FH_MobileNetwork.TrafficStats.TodayThresholdBytes"
+		vals["DayTrafficInput"] = strconv.FormatInt(v, 10)
+	}
+	if len(urls) == 0 {
+		return nil
+	}
+	return c.SetXMLNodes(urls, vals)
+}
+
+func parseBytesInt64(s string) int64 {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0
+	}
+	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+		return n
+	}
+	if f, err := strconv.ParseFloat(s, 64); err == nil && f >= 0 {
+		return int64(math.Round(f))
+	}
+	return 0
 }
 
 func parseHostAccess(connType, l2, port string) (string, string) {

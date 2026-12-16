@@ -97,6 +97,24 @@ func Open(path string) (*Store, error) {
 			k TEXT PRIMARY KEY,
 			v TEXT NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS sim_profiles (
+			iccid               TEXT PRIMARY KEY,
+			profile_id          TEXT UNIQUE NOT NULL,
+			alias               TEXT NOT NULL DEFAULT '',
+			carrier_name        TEXT NOT NULL DEFAULT '',
+			plmn                TEXT NOT NULL DEFAULT '',
+			monthly_quota_bytes INTEGER NOT NULL DEFAULT 0,
+			reserve_bytes       INTEGER NOT NULL DEFAULT 1073741824,
+			month_start_day     INTEGER NOT NULL DEFAULT 1,
+			cycle_key           TEXT NOT NULL DEFAULT '',
+			used_bytes          INTEGER NOT NULL DEFAULT 0,
+			last_cpe_month_tot  INTEGER NOT NULL DEFAULT -1,
+			calibrated_at       INTEGER NOT NULL DEFAULT 0,
+			calibrated_note     TEXT NOT NULL DEFAULT '',
+			dismissed_sms_id    INTEGER NOT NULL DEFAULT 0,
+			last_seen_at        INTEGER NOT NULL DEFAULT 0,
+			created_at          INTEGER NOT NULL DEFAULT 0
+		);
 	`); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("init schema: %w", err)

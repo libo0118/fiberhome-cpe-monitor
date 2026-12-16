@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"regexp"
@@ -70,9 +71,38 @@ type StatusView struct {
 	PushMode         string          `json:"push_mode"`
 	AllowWebSettings bool            `json:"allow_web_settings"`
 	CPEHost          string          `json:"cpe_host"`
-	Snapshot       *cpe.Snapshot   `json:"snapshot"`
-	SMSStats       store.SMSStats  `json:"sms_stats"`
-	LatestOTP      *store.SMSRecord `json:"latest_otp"`
+	Snapshot       *cpe.Snapshot        `json:"snapshot"`
+	SMSStats       store.SMSStats       `json:"sms_stats"`
+	LatestOTP      *store.SMSRecord     `json:"latest_otp"`
+	ActiveSIM      *store.SIMProfileView `json:"active_sim"`
+	SIMProfiles    []store.SIMProfileView `json:"sim_profiles"`
+	TrafficSMSHint *cpe.TrafficSMSHint  `json:"traffic_sms_hint"`
+}
+
+type TrafficProfileUpdateReq struct {
+	ProfileID       string   `json:"profile_id"`
+	Alias           *string  `json:"alias"`
+	MonthlyQuotaGB  *float64 `json:"monthly_quota_gb"`
+	ReserveGB       *float64 `json:"reserve_gb"`
+	MonthStartDay   *int     `json:"month_start_day"`
+	CalibrateMode   string   `json:"calibrate_mode"` // "" | "none" | "used" | "remain"
+	CalibrateValue  *float64 `json:"calibrate_value"`
+	CalibrateUnit   string   `json:"calibrate_unit"` // "GB" | "MB"
+	CalibratedNote  string   `json:"calibrated_note"`
+	SyncUsedToCPE   bool     `json:"sync_used_to_cpe"`
+	SyncLimitToCPE  bool     `json:"sync_limit_to_cpe"`
+	DeductReserve   *bool    `json:"deduct_reserve"`
+	SyncStartDayCPE bool     `json:"sync_start_day_cpe"`
+	SaveFlash       bool     `json:"save_flash"`
+}
+
+type CPETrafficLimitsReq struct {
+	MonthStartDay    *int     `json:"month_start_day"`
+	MonthLimitEnable *bool    `json:"month_limit_enable"`
+	MonthLimitGB     *float64 `json:"month_limit_gb"`
+	TodayLimitEnable *bool    `json:"today_limit_enable"`
+	TodayLimitMB     *float64 `json:"today_limit_mb"`
+	SaveFlash        bool     `json:"save_flash"`
 }
 
 type Poller struct {
@@ -285,6 +315,18 @@ func (p *Poller) Status() StatusView {
 		}
 	}
 	latestOTP, _ := p.store.LatestOTP()
+	now := time.Now()
+	activeICCID := strings.TrimSpace(snapCopy.ICCID)
+	profiles, _ := p.store.ListSIMProfiles(now, activeICCID)
+	var activeSIM *store.SIMProfileView
+	for i := range profiles {
+		if profiles[i].IsActive {
+			cp := profiles[i]
+			activeSIM = &cp
+			break
+		}
+	}
+	trafficHint := p.findLatestTrafficSMSHint(activeSIM, snapCopy)
 	return StatusView{
 		State:          p.state,
 		LastError:      p.lastError,
@@ -300,6 +342,9 @@ func (p *Poller) Status() StatusView {
 		Snapshot:       snapCopy,
 		SMSStats:       p.store.SMSStats(),
 		LatestOTP:      latestOTP,
+		ActiveSIM:      activeSIM,
+		SIMProfiles:    profiles,
+		TrafficSMSHint: trafficHint,
 	}
 }
 
@@ -414,6 +459,13 @@ func (p *Poller) tick(forceFull bool) {
 		p.lastError = ""
 		p.stateMu.Unlock()
 
+		if strings.TrimSpace(snap.ICCID) != "" {
+			if prof, swapped, serr := p.store.SyncActiveSIM(time.Now(), snap.ICCID, snap.CarrierName, snap.PLMN, snap.MonthTotalBytes, snap.MonthLimitBytes, snap.MonthStartDay); serr != nil {
+				log.Printf("[poller] sync sim profile error: %v", serr)
+			} else if swapped && prof != nil {
+				log.Printf("[poller] SIM card swapped -> active=%s (%s) used=%d quota=%d", prof.Alias, prof.ICCIDMasked, prof.UsedBytes, prof.MonthlyQuotaBytes)
+			}
+		}
 		if snap.HasRSRP || snap.HasSINR {
 			_ = p.store.InsertRFSample(store.RFSample{
 				TS:       snap.FetchedAt,
@@ -806,4 +858,298 @@ func (p *Poller) RebootCPE() error {
 	p.lastRFSync = time.Time{}
 	p.stateMu.Unlock()
 	return nil
+}
+
+
+func (p *Poller) findLatestTrafficSMSHint(activeSIM *store.SIMProfileView, snap *cpe.Snapshot) *cpe.TrafficSMSHint {
+	recs, err := p.store.ListRecentInboxSMS(40)
+	if err != nil || len(recs) == 0 {
+		return nil
+	}
+	plmn := ""
+	carrier := ""
+	if snap != nil {
+		plmn = snap.PLMN
+		carrier = snap.CarrierName
+	}
+	if activeSIM != nil {
+		if plmn == "" {
+			plmn = activeSIM.PLMN
+		}
+		if carrier == "" {
+			carrier = activeSIM.CarrierName
+		}
+	}
+	for _, r := range recs {
+		h := cpe.ParseTrafficSMS(r.ID, r.Phone, r.Sender, r.Content, r.SMSTime, r.ReceivedAt)
+		if h == nil {
+			continue
+		}
+		if !cpe.CarrierMatchesSIM(h.Carrier, plmn, carrier) {
+			continue
+		}
+		if activeSIM != nil {
+			if h.SMSID <= activeSIM.DismissedSMSID {
+				h.Dismissed = true
+			}
+			if activeSIM.CalibratedAt > 0 && activeSIM.CalibratedAt >= h.ReceivedAt {
+				h.AlreadyApplied = true
+			}
+		}
+		return h
+	}
+	return nil
+}
+
+func (p *Poller) UpdateSIMTrafficProfile(req TrafficProfileUpdateReq) (*store.SIMProfileView, error) {
+	p.stateMu.RLock()
+	allowed := p.cfg.AllowWebSettings
+	var activeICCID string
+	if p.snapshot != nil {
+		activeICCID = strings.TrimSpace(p.snapshot.ICCID)
+	}
+	p.stateMu.RUnlock()
+	if !allowed {
+		return nil, errors.New("当前服务已禁用网页修改配置（ALLOW_WEB_SETTINGS=false）")
+	}
+
+	now := time.Now()
+	const gbMul = 1024.0 * 1024.0 * 1024.0
+	const mbMul = 1024.0 * 1024.0
+
+	var targetProf *store.SIMProfile
+	var err error
+	if strings.TrimSpace(req.ProfileID) != "" {
+		targetProf, err = p.store.GetSIMProfileByID(req.ProfileID)
+	} else if activeICCID != "" {
+		targetProf, err = p.store.GetSIMProfileByICCID(activeICCID)
+	} else {
+		return nil, errors.New("当前尚未读取到在位 SIM 卡信息")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("未找到目标 SIM 卡档案: %w", err)
+	}
+
+	u := store.SIMProfileUpdate{
+		ProfileID:      targetProf.ProfileID,
+		Alias:          req.Alias,
+		MonthStartDay:  req.MonthStartDay,
+		CalibratedNote: req.CalibratedNote,
+	}
+
+	effQuota := targetProf.MonthlyQuotaBytes
+	if req.MonthlyQuotaGB != nil {
+		v := int64(math.Round(*req.MonthlyQuotaGB * gbMul))
+		if v < 0 {
+			v = 0
+		}
+		u.MonthlyQuotaBytes = &v
+		effQuota = v
+	}
+
+	effReserve := targetProf.ReserveBytes
+	if req.ReserveGB != nil {
+		v := int64(math.Round(*req.ReserveGB * gbMul))
+		if v < 0 {
+			v = 0
+		}
+		u.ReserveBytes = &v
+		effReserve = v
+	}
+
+	var calibratedUsed *int64
+	mode := strings.ToLower(strings.TrimSpace(req.CalibrateMode))
+	if (mode == "used" || mode == "remain") && req.CalibrateValue != nil {
+		val := *req.CalibrateValue
+		if val < 0 {
+			return nil, errors.New("校准流量数值不能为负数")
+		}
+		var b int64
+		if strings.ToUpper(strings.TrimSpace(req.CalibrateUnit)) == "MB" {
+			b = int64(math.Round(val * mbMul))
+		} else {
+			b = int64(math.Round(val * gbMul))
+		}
+		if mode == "remain" {
+			if effQuota <= 0 {
+				return nil, errors.New("按剩余流量校准前，请先填写月套餐总量（GB）")
+			}
+			used := effQuota - b
+			if used < 0 {
+				used = 0
+			}
+			calibratedUsed = &used
+		} else {
+			calibratedUsed = &b
+		}
+		u.UsedBytes = calibratedUsed
+	}
+
+	needCPESync := req.SyncUsedToCPE || req.SyncLimitToCPE || req.SyncStartDayCPE || req.SaveFlash
+	isActive := activeICCID != "" && targetProf.ICCID == activeICCID
+	if needCPESync {
+		if !isActive {
+			return nil, errors.New("仅当前在位 SIM 卡支持同步回写到 CPE 硬件")
+		}
+		p.stateMu.RLock()
+		st := p.state
+		p.stateMu.RUnlock()
+		if st == "unconfigured" {
+			return nil, errors.New("尚未配置 CPE 登录凭据")
+		}
+
+		p.cpeMu.Lock()
+		if err := p.ensureLoginLocked(); err != nil {
+			p.cpeMu.Unlock()
+			p.handleAuthErr(err)
+			return nil, err
+		}
+
+		finalUsed := targetProf.UsedBytes
+		if calibratedUsed != nil {
+			finalUsed = *calibratedUsed
+		}
+		if req.SyncUsedToCPE {
+			if err := p.client.CalibrateMonthTraffic(finalUsed); err != nil {
+				p.cpeMu.Unlock()
+				return nil, err
+			}
+			anchor := finalUsed
+			u.ResetAnchorTo = &anchor
+		}
+
+		var cpeStartDay *int
+		var cpeMonthEn *bool
+		var cpeMonthBytes *int64
+		if req.SyncStartDayCPE {
+			sd := targetProf.MonthStartDay
+			if req.MonthStartDay != nil {
+				sd = *req.MonthStartDay
+			}
+			cpeStartDay = &sd
+		}
+		if req.SyncLimitToCPE {
+			if effQuota <= 0 {
+				p.cpeMu.Unlock()
+				return nil, errors.New("同步月限额到 CPE 前请先设置大于 0 的月套餐总量")
+			}
+			deduct := true
+			if req.DeductReserve != nil {
+				deduct = *req.DeductReserve
+			}
+			targetLimit := effQuota
+			if deduct && effReserve > 0 && effQuota > effReserve {
+				targetLimit = effQuota - effReserve
+			}
+			// CPE UI expects whole GB when saving MonthThresholdBytes; round to nearest GB (>= 1 GB)
+			gbRounded := int64(math.Round(float64(targetLimit) / gbMul))
+			if gbRounded < 1 {
+				gbRounded = 1
+			}
+			limBytes := gbRounded * int64(gbMul)
+			en := true
+			cpeMonthEn = &en
+			cpeMonthBytes = &limBytes
+		}
+		if cpeStartDay != nil || cpeMonthEn != nil || cpeMonthBytes != nil {
+			if err := p.client.SetTrafficLimits(cpeStartDay, cpeMonthEn, cpeMonthBytes, nil, nil); err != nil {
+				p.cpeMu.Unlock()
+				return nil, err
+			}
+		}
+		if req.SaveFlash {
+			if err := p.client.SaveTrafficToFlash(); err != nil {
+				p.cpeMu.Unlock()
+				return nil, err
+			}
+		}
+		p.cpeMu.Unlock()
+	}
+
+	view, err := p.store.UpdateSIMProfile(now, activeICCID, u)
+	if err != nil {
+		return nil, err
+	}
+	if needCPESync {
+		go p.tick(true)
+	}
+	return view, nil
+}
+
+func (p *Poller) UpdateCPETrafficLimits(req CPETrafficLimitsReq) error {
+	p.stateMu.RLock()
+	allowed := p.cfg.AllowWebSettings
+	st := p.state
+	p.stateMu.RUnlock()
+	if !allowed {
+		return errors.New("当前服务已禁用网页修改配置（ALLOW_WEB_SETTINGS=false）")
+	}
+	if st == "unconfigured" {
+		return errors.New("尚未配置 CPE 登录凭据")
+	}
+
+	const gbMul = 1024.0 * 1024.0 * 1024.0
+	const mbMul = 1024.0 * 1024.0
+
+	var monthBytes *int64
+	if req.MonthLimitGB != nil {
+		if *req.MonthLimitGB < 0 {
+			return errors.New("月流量上限不能为负数")
+		}
+		v := int64(math.Round(*req.MonthLimitGB * gbMul))
+		monthBytes = &v
+	}
+	var todayBytes *int64
+	if req.TodayLimitMB != nil {
+		if *req.TodayLimitMB < 0 {
+			return errors.New("日流量上限不能为负数")
+		}
+		v := int64(math.Round(*req.TodayLimitMB * mbMul))
+		todayBytes = &v
+	}
+
+	p.cpeMu.Lock()
+	defer p.cpeMu.Unlock()
+	if err := p.ensureLoginLocked(); err != nil {
+		p.handleAuthErr(err)
+		return err
+	}
+	if err := p.client.SetTrafficLimits(req.MonthStartDay, req.MonthLimitEnable, monthBytes, req.TodayLimitEnable, todayBytes); err != nil {
+		return err
+	}
+	if req.SaveFlash {
+		if err := p.client.SaveTrafficToFlash(); err != nil {
+			return err
+		}
+	}
+	go p.tick(true)
+	return nil
+}
+
+func (p *Poller) DismissTrafficSMSHint(smsID int64) error {
+	p.stateMu.RLock()
+	allowed := p.cfg.AllowWebSettings
+	var activeICCID string
+	if p.snapshot != nil {
+		activeICCID = strings.TrimSpace(p.snapshot.ICCID)
+	}
+	p.stateMu.RUnlock()
+	if !allowed {
+		return errors.New("当前服务已禁用网页修改配置（ALLOW_WEB_SETTINGS=false）")
+	}
+	return p.store.DismissTrafficSMS(activeICCID, smsID)
+}
+
+func (p *Poller) DeleteSIMProfile(profileID string) error {
+	p.stateMu.RLock()
+	allowed := p.cfg.AllowWebSettings
+	var activeICCID string
+	if p.snapshot != nil {
+		activeICCID = strings.TrimSpace(p.snapshot.ICCID)
+	}
+	p.stateMu.RUnlock()
+	if !allowed {
+		return errors.New("当前服务已禁用网页修改配置（ALLOW_WEB_SETTINGS=false）")
+	}
+	return p.store.DeleteSIMProfile(profileID, activeICCID)
 }

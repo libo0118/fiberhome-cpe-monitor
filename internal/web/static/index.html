@@ -279,6 +279,34 @@
     .mf-btn-danger-soft { color: var(--mf-danger-fg); border-color: rgba(229, 72, 77, 0.28); }
     .mf-btn-danger-soft:hover:not(:disabled) { background: var(--mf-danger-bg); }
 
+    /* SIM traffic quota, reserve bar & multi-SIM ledger */
+    .mf-modal-xl { width: min(560px, 95vw); max-height: 90vh; display: flex; flex-direction: column; }
+    .mf-modal-xl .mf-modal-body { overflow-y: auto; }
+    .mf-quota-hero { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+    .mf-quota-num { font-size: 26px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: var(--mf-ink); line-height: 1.1; }
+    .mf-quota-num.is-warn { color: var(--mf-warn-fg); }
+    .mf-quota-num.is-danger { color: var(--mf-danger-fg); }
+    .mf-quota-sub { font-size: 12px; color: var(--mf-muted); margin-bottom: 10px; line-height: 1.45; }
+    .mf-quota-track { position: relative; height: 8px; border-radius: 999px; background: var(--mf-bar-track); overflow: hidden; margin-bottom: 12px; }
+    .mf-quota-fill { height: 100%; border-radius: 999px; background: var(--mf-up); transition: width 0.35s ease; }
+    .mf-quota-fill.is-warn { background: var(--mf-down); }
+    .mf-quota-fill.is-danger { background: var(--mf-danger); }
+    .mf-quota-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--mf-danger); opacity: 0.7; pointer-events: none; }
+    .mf-quota-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .mf-qstat { background: var(--mf-card-subtle); border: 1px solid var(--mf-border-soft); border-radius: 10px; padding: 8px 9px; }
+    .mf-qstat-k { font-size: 11px; color: var(--mf-muted); margin-bottom: 3px; }
+    .mf-qstat-v { font-size: 13px; font-weight: 650; color: var(--mf-ink); font-family: var(--mf-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mf-sms-hint { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 11px; background: var(--mf-info-bg); border: 1px solid rgba(24, 163, 186, 0.25); margin-bottom: 12px; font-size: 12px; }
+    .mf-sms-hint-txt { flex: 1; min-width: 0; color: var(--mf-ink); line-height: 1.5; }
+    .mf-sms-hint-act { display: flex; flex-direction: column; gap: 5px; flex: none; }
+    .mf-preview-box { padding: 10px 12px; border-radius: 10px; background: var(--mf-card-subtle); border: 1px solid var(--mf-border); font-size: 12px; color: var(--mf-muted); line-height: 1.55; }
+    .mf-preview-box strong { color: var(--mf-ink); font-family: var(--mf-mono); }
+    .mf-sim-list { display: flex; flex-direction: column; gap: 9px; margin-top: 10px; }
+    .mf-sim-item { padding: 11px 12px; border-radius: 12px; background: var(--mf-card-subtle); border: 1px solid var(--mf-border-soft); }
+    .mf-sim-item.is-active { border-color: rgba(24, 163, 186, 0.35); background: var(--mf-card); }
+    .mf-sim-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .mf-sim-meta { font-size: 12px; color: var(--mf-muted); display: flex; flex-wrap: wrap; gap: 4px 12px; font-family: var(--mf-mono); }
+
     .mf-toast { position: fixed; right: 20px; bottom: 20px; z-index: 1000; background: var(--mf-primary); color: var(--mf-primary-fg); padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 500; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; max-width: 90vw; }
     .mf-toast.is-show { opacity: 1; transform: translateY(0); }
 
@@ -526,6 +554,22 @@
           <div class="mf-card">
             <div class="mf-card-head">
               <div class="mf-card-title-left">
+                <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><path d="M12 20V10M18 20V4M6 20v-4"/></svg>
+                <h3>SIM 流量与限额</h3>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span id="sim-active-badge" class="mf-badge-sm muted">—</span>
+                <button id="btn-traffic-mgr" class="mf-btn mf-btn-xs" onclick="openTrafficModal('profile')">校准 / 管理</button>
+              </div>
+            </div>
+            <div id="traffic-sms-banner" style="display:none"></div>
+            <div id="traffic-quota-body"></div>
+            <div id="kv-traffic" class="mf-kv-list"></div>
+          </div>
+
+          <div class="mf-card">
+            <div class="mf-card-head">
+              <div class="mf-card-title-left">
                 <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>
                 <h3>系统负载与硬件</h3>
               </div>
@@ -550,7 +594,7 @@
             <div class="mf-card-head">
               <div class="mf-card-title-left">
                 <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 12h.01M10 12h.01M14 12h4"/></svg>
-                <h3>Wi-Fi、流量与 SIM 卡</h3>
+                <h3>Wi-Fi、出口与 SIM 卡</h3>
               </div>
               <span id="wifi-steer-badge" class="mf-badge-sm muted">Wi-Fi</span>
             </div>
@@ -660,12 +704,7 @@
           <div class="mf-field">
             <div class="mf-label-row"><label for="sms-to-phone">收件号码</label></div>
             <input id="sms-to-phone" class="mf-field-input mf-mono" type="text" placeholder="例如 10086 / 10001 / 手机号" />
-            <div class="mf-preset-row">
-              <button type="button" class="mf-btn mf-btn-xs" onclick="fillSmsPreset('10086','CXLL')">移动查流量 (CXLL)</button>
-              <button type="button" class="mf-btn mf-btn-xs" onclick="fillSmsPreset('10086','YE')">移动查余额 (YE)</button>
-              <button type="button" class="mf-btn mf-btn-xs" onclick="fillSmsPreset('10001','108')">电信查流量 (108)</button>
-              <button type="button" class="mf-btn mf-btn-xs" onclick="fillSmsPreset('10010','CXLL')">联通查流量 (CXLL)</button>
-            </div>
+            <div id="sms-preset-row" class="mf-preset-row"></div>
           </div>
           <div class="mf-field">
             <div class="mf-label-row">
@@ -696,6 +735,139 @@
     </div>
   </div>
 
+  <div id="traffic-modal" class="mf-modal-bg" onclick="if(event.target===this) closeTrafficModal()">
+    <div class="mf-modal mf-modal-xl">
+      <div class="mf-modal-body">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h4 style="margin:0;">流量校准、限额与多卡账本</h4>
+          <div class="mf-seg">
+            <button type="button" class="mf-seg-btn is-active" data-trtab="profile" onclick="setTrafficModalTab('profile')">校准与套餐</button>
+            <button type="button" class="mf-seg-btn" data-trtab="cpe" onclick="setTrafficModalTab('cpe')">CPE 硬件限额</button>
+            <button type="button" class="mf-seg-btn" data-trtab="sims" onclick="setTrafficModalTab('sims')">多卡账本 <span id="cnt-sim-tab">0</span></button>
+          </div>
+        </div>
+        <p style="margin-bottom:10px;">按 SIM 卡 ICCID 独立增量记账，换卡不串账、断电不丢流量；默认预留安全余量防超套。</p>
+
+        <div id="tr-pane-profile">
+          <div id="tr-sms-fill-bar" class="mf-sms-hint" style="display:none;margin-bottom:10px;"></div>
+          <div class="mf-form-grid">
+            <div class="mf-form-row2">
+              <div class="mf-field">
+                <div class="mf-label-row">
+                  <label for="tr-alias">SIM 卡备注名</label>
+                  <span id="tr-editing-badge" class="mf-badge-sm ok">当前在位</span>
+                </div>
+                <input id="tr-alias" class="mf-field-input" type="text" placeholder="如：主力移动卡 / 备用电信卡" />
+              </div>
+              <div class="mf-field">
+                <div class="mf-label-row"><label for="tr-start-day">每月结算清零日</label></div>
+                <select id="tr-start-day" class="mf-field-input" onchange="updateTrafficPreview()"></select>
+              </div>
+            </div>
+
+            <div class="mf-form-row2">
+              <div class="mf-field">
+                <div class="mf-label-row"><label for="tr-quota-gb">月套餐总量 (GB)</label></div>
+                <input id="tr-quota-gb" class="mf-field-input mf-mono" type="number" step="0.01" min="0" placeholder="如 386 或 215" oninput="updateTrafficPreview()" />
+              </div>
+              <div class="mf-field">
+                <div class="mf-label-row"><label for="tr-reserve-gb">安全余量 (GB)</label></div>
+                <input id="tr-reserve-gb" class="mf-field-input mf-mono" type="number" step="0.1" min="0" value="1" oninput="updateTrafficPreview()" />
+              </div>
+            </div>
+
+            <div class="mf-field">
+              <div class="mf-label-row"><label>流量校准方式</label></div>
+              <div class="mf-seg" style="width:fit-content;">
+                <button type="button" class="mf-seg-btn is-active" data-calmode="none" onclick="setCalMode('none')">仅改套餐不校准</button>
+                <button type="button" class="mf-seg-btn" data-calmode="used" onclick="setCalMode('used')">按本月已用校准</button>
+                <button type="button" class="mf-seg-btn" data-calmode="remain" onclick="setCalMode('remain')">按当前剩余校准</button>
+              </div>
+            </div>
+
+            <div id="tr-cal-inputs" class="mf-form-row2" style="display:none;">
+              <div class="mf-field">
+                <div class="mf-label-row"><label id="tr-cal-label" for="tr-cal-val">运营商已用流量</label></div>
+                <div style="display:flex;gap:6px;">
+                  <input id="tr-cal-val" class="mf-field-input mf-mono" type="number" step="0.01" min="0" placeholder="如 16.88" oninput="updateTrafficPreview()" />
+                  <select id="tr-cal-unit" class="mf-field-input mf-mono" style="width:84px;flex:none;" onchange="updateTrafficPreview()">
+                    <option value="GB" selected>GB</option>
+                    <option value="MB">MB</option>
+                  </select>
+                </div>
+              </div>
+              <div class="mf-field">
+                <div class="mf-label-row"><label for="tr-cal-note">校准备注（可选）</label></div>
+                <input id="tr-cal-note" class="mf-field-input" type="text" placeholder="如：10086 余量查询" />
+              </div>
+            </div>
+
+            <div id="tr-preview" class="mf-preview-box"></div>
+
+            <div id="tr-cpe-sync-box" style="display:flex;flex-direction:column;gap:7px;padding-top:4px;border-top:1px solid var(--mf-border-soft);">
+              <div class="mf-field-hint" style="font-weight:600;color:var(--mf-ink);">可选：手动同步回写到 CPE 原厂节点（默认仅本地按卡记账）</div>
+              <label class="mf-check-row">
+                <input id="tr-sync-used" type="checkbox" onchange="updateTrafficPreview()" />
+                <span>同步本月已用流量到 CPE 原厂统计（会清空原厂上传/下载细分）</span>
+              </label>
+              <label class="mf-check-row">
+                <input id="tr-sync-limit" type="checkbox" onchange="updateTrafficPreview()" />
+                <span id="tr-sync-limit-lbl">同步月限额（套餐 − 安全余量）与结算日到 CPE</span>
+              </label>
+              <label class="mf-check-row" style="padding-left:22px;">
+                <input id="tr-deduct-reserve" type="checkbox" checked onchange="updateTrafficPreview()" />
+                <span>同步 CPE 月限额时扣除安全余量（防超套）</span>
+              </label>
+              <label class="mf-check-row">
+                <input id="tr-sync-flash" type="checkbox" />
+                <span>同步后执行 CPE 流量落盘保存（防断电丢失）</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div id="tr-pane-cpe" style="display:none;">
+          <div class="mf-form-grid">
+            <div class="mf-field">
+              <div class="mf-label-row"><label for="cpe-start-day">CPE 流量统计起始日</label></div>
+              <select id="cpe-start-day" class="mf-field-input"></select>
+            </div>
+            <div class="mf-form-row2">
+              <div class="mf-field">
+                <label class="mf-check-row" style="padding-top:0;">
+                  <input id="cpe-month-en" type="checkbox" />
+                  <span>开启 CPE 月流量限制</span>
+                </label>
+                <input id="cpe-month-gb" class="mf-field-input mf-mono" type="number" step="1" min="1" placeholder="月上限 (GB)" />
+              </div>
+              <div class="mf-field">
+                <label class="mf-check-row" style="padding-top:0;">
+                  <input id="cpe-today-en" type="checkbox" />
+                  <span>开启 CPE 日流量限制</span>
+                </label>
+                <input id="cpe-today-mb" class="mf-field-input mf-mono" type="number" step="10" min="1" placeholder="日上限 (MB)" />
+              </div>
+            </div>
+            <div class="mf-preview-box">
+              原厂 CPE 限额为设备级全局设置，换卡时不会自动随卡切换。推荐以本面板「按 ICCID 多卡账本」为准，仅在需要时手工调整此处。
+            </div>
+            <div>
+              <button type="button" id="btn-cpe-flash" class="mf-btn mf-btn-xs" onclick="saveCpeLimits(true)">立即落盘保存 CPE 当前统计</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="tr-pane-sims" style="display:none;">
+          <div id="tr-sims-list" class="mf-sim-list"></div>
+        </div>
+      </div>
+      <div class="mf-modal-foot">
+        <button class="mf-btn" onclick="closeTrafficModal()">关闭</button>
+        <button id="btn-save-traffic" class="mf-btn mf-btn-primary" onclick="submitTrafficModal()">保存</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="mf-toast"></div>
 
   <script>
@@ -709,7 +881,12 @@
     let showAllOffline = false;
     let revealSim = false;
     let lastSnap = null;
+    let lastOverview = null;
     let lastHistory = [];
+    let curTrafficTab = 'profile';
+    let curCalMode = 'none';
+    let editingProfileId = '';
+    let editingProfileObj = null;
     let yieldEndUnix = 0;
     let searchTimer = null;
     let dark = localStorage.getItem('mf_darkmode') === 'true';
@@ -910,6 +1087,7 @@
     }
 
     function renderOverview(d) {
+      lastOverview = d;
       const snap = d.snapshot || {};
       lastSnap = snap;
       const stats = d.sms_stats || {};
@@ -933,6 +1111,7 @@
       document.getElementById('btn-reconnect').style.display = canEdit ? 'inline-flex' : 'none';
       document.getElementById('btn-reboot').style.display = canEdit ? 'inline-flex' : 'none';
       document.getElementById('btn-send-sms').style.display = canEdit ? 'inline-flex' : 'none';
+      document.getElementById('btn-traffic-mgr').style.display = canEdit ? 'inline-flex' : 'none';
 
       const parts = [];
       if (d.state === 'watching') {
@@ -1043,6 +1222,8 @@
         spotBody.innerHTML = '<div style="padding:18px 0;text-align:center;color:var(--mf-muted);font-size:13px;">尚未收到验证码短信</div>';
       }
 
+      renderTrafficCard(d);
+
       // Right Col: System Load & Hardware
       document.getElementById('sys-modem-badge').textContent = snap.modem_model || '5G Modem';
       const cpuPct = Math.min(100, Math.max(0, Math.round(snap.cpu_usage || 0)));
@@ -1118,8 +1299,8 @@
       const kvDev = [
         ['出口 IP', snap.public_ip || '—', true],
         ['归属地', snap.public_ip_info || '—', false],
-        ['今日 / 本月流量', `${fmtBytes(snap.today_total_bytes)} / ${fmtBytes(snap.month_total_bytes)}`, true],
-        ['实时速率', `${fmtBytes(snap.speed_rx_bytes)}/s ↓ · ${fmtBytes(snap.speed_tx_bytes)}/s ↑`, true]
+        ['实时速率', `${fmtBytes(snap.speed_rx_bytes)}/s ↓ · ${fmtBytes(snap.speed_tx_bytes)}/s ↑`, true],
+        ['CPE 原始月统计', `${fmtBytes(snap.month_total_bytes)}（↓ ${fmtBytes(snap.month_rx_bytes)} / ↑ ${fmtBytes(snap.month_tx_bytes)}）`, true]
       ];
       document.getElementById('kv-dev').innerHTML = kvDev.map(([k, v, m]) =>
         `<div class="mf-kv-row"><span class="mf-kv-k">${k}</span><span class="mf-kv-v ${m ? 'mf-mono' : ''}">${esc(v)}</span></div>`
@@ -1547,8 +1728,447 @@
     function openSendSmsModal() {
       document.getElementById('sms-to-phone').value = '';
       document.getElementById('sms-to-content').value = '';
+      renderSmsPresets();
       updateSmsCharCnt();
       document.getElementById('sendsms-modal').classList.add('is-open');
+    }
+    function detectCarrierCode(snap) {
+      const p = String((snap && snap.plmn) || '').trim();
+      const c = String((snap && snap.carrier_name) || '');
+      if (['46000','46002','46004','46007','46008'].includes(p) || c.includes('移动')) return 'cmcc';
+      if (['46003','46005','46011'].includes(p) || c.includes('电信')) return 'ctcc';
+      if (['46001','46006','46009'].includes(p) || c.includes('联通')) return 'cucc';
+      return '';
+    }
+    function renderSmsPresets() {
+      const cc = detectCarrierCode(lastSnap);
+      const all = [
+        { k: 'cmcc', phone: '10086', text: 'CXLL', label: '移动查流量 (CXLL)' },
+        { k: 'cmcc', phone: '10086', text: 'YE', label: '移动查余额 (YE)' },
+        { k: 'ctcc', phone: '10001', text: '108', label: '电信查流量 (108)' },
+        { k: 'ctcc', phone: '10001', text: '102', label: '电信查余额 (102)' },
+        { k: 'cucc', phone: '10010', text: 'CXLL', label: '联通查流量 (CXLL)' }
+      ];
+      all.sort((a, b) => (b.k === cc ? 1 : 0) - (a.k === cc ? 1 : 0));
+      document.getElementById('sms-preset-row').innerHTML = all.map(it =>
+        `<button type="button" class="mf-btn mf-btn-xs ${it.k === cc ? 'mf-btn-primary' : ''}" onclick="fillSmsPreset('${it.phone}','${it.text}')">${it.label}</button>`
+      ).join('');
+    }
+
+    function fmtGBNum(bytes) {
+      return (Number(bytes || 0) / (1024 * 1024 * 1024)).toFixed(2);
+    }
+
+    function fmtCalTime(ts) {
+      if (!ts) return '未手动校准';
+      const dt = new Date(ts * 1000);
+      const pad = n => String(n).padStart(2, '0');
+      return `${dt.getFullYear()}/${pad(dt.getMonth()+1)}/${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+    }
+
+    function renderTrafficCard(d) {
+      const snap = d.snapshot || {};
+      const sim = d.active_sim || null;
+      const sims = d.sim_profiles || [];
+      const hint = d.traffic_sms_hint || null;
+      const canEdit = !!d.allow_web_settings;
+
+      const badge = document.getElementById('sim-active-badge');
+      if (sim) {
+        badge.className = 'mf-badge-sm info';
+        badge.textContent = sim.alias + (sims.length > 1 ? ` · 共${sims.length}卡` : '');
+      } else {
+        badge.className = 'mf-badge-sm muted';
+        badge.textContent = snap.carrier_name || '等待识别';
+      }
+
+      const bannerEl = document.getElementById('traffic-sms-banner');
+      if (hint && !hint.dismissed && !hint.already_applied) {
+        bannerEl.style.display = 'flex';
+        bannerEl.className = 'mf-sms-hint';
+        const shortTime = (hint.sms_time || '').slice(5, 16);
+        bannerEl.innerHTML = `
+          <div class="mf-sms-hint-txt">
+            <strong>收到 ${esc(hint.phone || '运营商')} 流量短信${shortTime ? ' (' + esc(shortTime) + ')' : ''}</strong><br/>
+            <span>${esc(hint.summary || '')}</span>
+          </div>
+          ${canEdit ? `<div class="mf-sms-hint-act">
+            <button type="button" class="mf-btn mf-btn-xs mf-btn-primary" onclick="openTrafficModal('profile', {useSmsHint:true})">一键校准</button>
+            <button type="button" class="mf-link-btn" style="text-align:center;" onclick="dismissTrafficHint(${hint.sms_id})">忽略</button>
+          </div>` : ''}`;
+      } else {
+        bannerEl.style.display = 'none';
+      }
+
+      const bodyEl = document.getElementById('traffic-quota-body');
+      if (sim && sim.monthly_quota_bytes > 0) {
+        const usedPct = Math.min(100, Math.max(0, Number(sim.used_percent || 0)));
+        const reserveMarkPct = sim.monthly_quota_bytes > 0 && sim.reserve_bytes > 0
+          ? Math.max(2, Math.min(99, (sim.effective_cap_bytes / sim.monthly_quota_bytes) * 100))
+          : 0;
+        const levelCls = sim.quota_exceeded || sim.reserve_warning ? 'is-danger' : (usedPct >= 80 ? 'is-warn' : '');
+        const statusBadge = sim.quota_exceeded
+          ? '<span class="mf-badge-sm danger">已超月套餐</span>'
+          : (sim.reserve_warning
+            ? `<span class="mf-badge-sm danger">已触及 ${fmtBytes(sim.reserve_bytes)} 余量</span>`
+            : (usedPct >= 80 ? '<span class="mf-badge-sm warn">流量偏紧</span>' : '<span class="mf-badge-sm ok">余量充足</span>'));
+        bodyEl.innerHTML = `
+          <div class="mf-quota-hero">
+            <div>
+              <div style="font-size:11.5px;color:var(--mf-muted);margin-bottom:2px;">当前卡可用剩余</div>
+              <div class="mf-quota-num ${levelCls}">${fmtBytes(sim.usable_remain_bytes)}</div>
+            </div>
+            ${statusBadge}
+          </div>
+          <div class="mf-quota-sub">
+            ${sim.reserve_bytes > 0 ? `已预留 <strong>${fmtBytes(sim.reserve_bytes)}</strong> 安全余量 · 实际剩余 <span class="mf-mono">${fmtBytes(sim.raw_remain_bytes)}</span>` : `套餐总剩余 <span class="mf-mono">${fmtBytes(sim.raw_remain_bytes)}</span>`}
+            · 已用 <span class="mf-mono">${usedPct.toFixed(1)}%</span>
+          </div>
+          <div class="mf-quota-track" title="红色刻度为安全余量警戒线">
+            <div class="mf-quota-fill ${levelCls}" style="width:${usedPct.toFixed(1)}%"></div>
+            ${reserveMarkPct > 0 ? `<div class="mf-quota-mark" style="left:${reserveMarkPct.toFixed(1)}%"></div>` : ''}
+          </div>
+          <div class="mf-quota-stats">
+            <div class="mf-qstat"><div class="mf-qstat-k">本卡已用 / 套餐</div><div class="mf-qstat-v">${fmtBytes(sim.used_bytes)} / ${fmtBytes(sim.monthly_quota_bytes)}</div></div>
+            <div class="mf-qstat"><div class="mf-qstat-k">距清零（每月${sim.month_start_day}日）</div><div class="mf-qstat-v">${sim.days_left} 天 (${esc(sim.next_reset_date)})</div></div>
+            <div class="mf-qstat"><div class="mf-qstat-k">日均可用</div><div class="mf-qstat-v">${fmtBytes(sim.daily_avg_bytes)}/天</div></div>
+          </div>`;
+      } else if (sim) {
+        bodyEl.innerHTML = `
+          <div class="mf-quota-hero">
+            <div>
+              <div style="font-size:11.5px;color:var(--mf-muted);margin-bottom:2px;">当前卡本账期已用</div>
+              <div class="mf-quota-num">${fmtBytes(sim.used_bytes)}</div>
+            </div>
+            <span class="mf-badge-sm warn">未设套餐总量</span>
+          </div>
+          <div class="mf-quota-sub">设置该 SIM 卡月套餐总量后即可实时计算剩余流量（默认留 ${fmtBytes(sim.reserve_bytes || 1073741824)} 余量）。</div>`;
+      } else {
+        bodyEl.innerHTML = `<div style="font-size:12.5px;color:var(--mf-muted);margin-bottom:10px;">正在读取 SIM 卡 ICCID 与流量统计…</div>`;
+      }
+
+      const cpeMonthText = snap.month_limit_enable
+        ? `已开启 · ${fmtBytes(snap.month_limit_bytes)}${snap.month_exceeded ? '（已达上限）' : ''}`
+        : (snap.month_limit_bytes > 0 ? `未开启（预设 ${fmtBytes(snap.month_limit_bytes)}）` : '未开启');
+      const cpeTodayText = snap.today_limit_enable
+        ? `已开启 · ${fmtBytes(snap.today_limit_bytes)}${snap.today_exceeded ? '（已达上限）' : ''}`
+        : '未开启';
+      const calText = sim && sim.calibrated_at
+        ? `${fmtCalTime(sim.calibrated_at)}${sim.calibrated_note ? ' · ' + sim.calibrated_note : ''}`
+        : (sim && sim.calibrated_note ? sim.calibrated_note : '未手动校准');
+
+      const kvTr = [
+        ['今日流量', `${fmtBytes(snap.today_total_bytes)}（↓ ${fmtBytes(snap.today_rx_bytes)} · ↑ ${fmtBytes(snap.today_tx_bytes)}）`, true, ''],
+        ['CPE 月限额', cpeMonthText, true, snap.month_exceeded ? 'danger' : (snap.month_limit_enable ? 'ok' : '')],
+        ['CPE 日限额', cpeTodayText, true, snap.today_exceeded ? 'danger' : ''],
+        ['最近校准', calText, false, '']
+      ];
+      document.getElementById('kv-traffic').innerHTML = kvTr.map(([k, v, m, tone]) => {
+        const cls = tone === 'danger' ? 'style="color:var(--mf-danger-fg);font-weight:650;"' : '';
+        return `<div class="mf-kv-row"><span class="mf-kv-k">${k}</span><span class="mf-kv-v ${m ? 'mf-mono' : ''}" ${cls}>${esc(v)}</span></div>`;
+      }).join('');
+    }
+
+    function initStartDaySelects() {
+      const opts = Array.from({ length: 28 }, (_, i) => `<option value="${i+1}">每月 ${i+1} 日</option>`).join('');
+      document.getElementById('tr-start-day').innerHTML = opts;
+      document.getElementById('cpe-start-day').innerHTML = opts;
+    }
+
+    function openTrafficModal(tab, opts) {
+      opts = opts || {};
+      const d = lastOverview || {};
+      const snap = d.snapshot || {};
+      const sims = d.sim_profiles || [];
+      let target = opts.profileId ? sims.find(x => x.profile_id === opts.profileId) : (d.active_sim || sims[0] || null);
+      editingProfileObj = target;
+      editingProfileId = target ? target.profile_id : '';
+
+      document.getElementById('cnt-sim-tab').textContent = sims.length;
+      if (target) {
+        document.getElementById('tr-alias').value = target.alias || '';
+        document.getElementById('tr-start-day').value = String(target.month_start_day || 1);
+        document.getElementById('tr-quota-gb').value = target.monthly_quota_bytes > 0 ? Number(fmtGBNum(target.monthly_quota_bytes)) : '';
+        document.getElementById('tr-reserve-gb').value = Number((Number(target.reserve_bytes || 0) / (1024 * 1024 * 1024)).toFixed(2));
+        const eb = document.getElementById('tr-editing-badge');
+        eb.className = 'mf-badge-sm ' + (target.is_active ? 'ok' : 'muted');
+        eb.textContent = target.is_active ? `当前在位 · ${target.iccid_tail}` : `历史离位卡 · ${target.iccid_tail}`;
+        document.getElementById('tr-cpe-sync-box').style.display = target.is_active ? 'flex' : 'none';
+      } else {
+        document.getElementById('tr-alias').value = '';
+        document.getElementById('tr-start-day').value = '1';
+        document.getElementById('tr-quota-gb').value = '';
+        document.getElementById('tr-reserve-gb').value = '1';
+        document.getElementById('tr-cpe-sync-box').style.display = 'none';
+      }
+
+      document.getElementById('tr-cal-val').value = '';
+      document.getElementById('tr-cal-unit').value = 'GB';
+      document.getElementById('tr-cal-note').value = '';
+      document.getElementById('tr-sync-used').checked = false;
+      document.getElementById('tr-sync-limit').checked = false;
+      document.getElementById('tr-deduct-reserve').checked = true;
+      document.getElementById('tr-sync-flash').checked = false;
+      setCalMode('none');
+
+      // Show SMS quick-fill bar inside modal when editing active SIM and a hint exists
+      const hint = d.traffic_sms_hint || null;
+      const fillBar = document.getElementById('tr-sms-fill-bar');
+      if (hint && target && target.is_active) {
+        fillBar.style.display = 'flex';
+        fillBar.innerHTML = `
+          <div class="mf-sms-hint-txt">
+            <strong>最新 ${esc(hint.phone || '运营商')} 流量短信（${esc((hint.sms_time || '').slice(5, 16))}）</strong><br/>
+            <span>${esc(hint.summary || '')}</span>
+          </div>
+          <div class="mf-sms-hint-act">
+            <button type="button" class="mf-btn mf-btn-xs mf-btn-primary" onclick="applySmsHintToForm()">填入表单</button>
+          </div>`;
+        if (opts.useSmsHint) applySmsHintToForm();
+      } else {
+        fillBar.style.display = 'none';
+      }
+
+      // Fill CPE Hardware Limits tab
+      document.getElementById('cpe-start-day').value = String(snap.month_start_day || 1);
+      document.getElementById('cpe-month-en').checked = !!snap.month_limit_enable;
+      document.getElementById('cpe-month-gb').value = snap.month_limit_bytes > 0 ? Math.round(snap.month_limit_bytes / (1024 * 1024 * 1024)) : '';
+      document.getElementById('cpe-today-en').checked = !!snap.today_limit_enable;
+      document.getElementById('cpe-today-mb').value = snap.today_limit_bytes > 0 ? Math.round(snap.today_limit_bytes / (1024 * 1024)) : '';
+
+      renderSimLedgerList(sims);
+      setTrafficModalTab(tab || 'profile');
+      updateTrafficPreview();
+      document.getElementById('traffic-modal').classList.add('is-open');
+    }
+
+    function closeTrafficModal() {
+      document.getElementById('traffic-modal').classList.remove('is-open');
+    }
+
+    function setTrafficModalTab(tab) {
+      curTrafficTab = tab;
+      document.querySelectorAll('[data-trtab]').forEach(el => el.classList.toggle('is-active', el.dataset.trtab === tab));
+      document.getElementById('tr-pane-profile').style.display = tab === 'profile' ? 'block' : 'none';
+      document.getElementById('tr-pane-cpe').style.display = tab === 'cpe' ? 'block' : 'none';
+      document.getElementById('tr-pane-sims').style.display = tab === 'sims' ? 'block' : 'none';
+      const saveBtn = document.getElementById('btn-save-traffic');
+      if (tab === 'sims') {
+        saveBtn.style.display = 'none';
+      } else {
+        saveBtn.style.display = 'inline-flex';
+        saveBtn.textContent = tab === 'cpe' ? '写入 CPE 原厂限额' : '保存并应用';
+      }
+    }
+
+    function setCalMode(mode) {
+      curCalMode = mode;
+      document.querySelectorAll('[data-calmode]').forEach(el => el.classList.toggle('is-active', el.dataset.calmode === mode));
+      const inp = document.getElementById('tr-cal-inputs');
+      inp.style.display = mode === 'none' ? 'none' : 'grid';
+      document.getElementById('tr-cal-label').textContent = mode === 'remain' ? '运营商当前剩余流量' : '运营商本月已用流量';
+      updateTrafficPreview();
+    }
+
+    function applySmsHintToForm() {
+      const hint = lastOverview && lastOverview.traffic_sms_hint;
+      if (!hint) return;
+      if (hint.total_bytes > 0) {
+        document.getElementById('tr-quota-gb').value = Number(fmtGBNum(hint.total_bytes));
+      }
+      if (hint.has_used) {
+        setCalMode('used');
+        document.getElementById('tr-cal-unit').value = 'GB';
+        document.getElementById('tr-cal-val').value = Number(fmtGBNum(hint.used_bytes));
+      } else if (hint.has_remain) {
+        setCalMode('remain');
+        document.getElementById('tr-cal-unit').value = 'GB';
+        document.getElementById('tr-cal-val').value = Number(fmtGBNum(hint.remain_bytes));
+      }
+      document.getElementById('tr-cal-note').value = `${hint.phone || '运营商'} 短信校准`;
+      updateTrafficPreview();
+    }
+
+    function updateTrafficPreview() {
+      const GB = 1024 * 1024 * 1024;
+      const MB = 1024 * 1024;
+      const quotaGB = Math.max(0, Number(document.getElementById('tr-quota-gb').value) || 0);
+      const reserveGB = Math.max(0, Number(document.getElementById('tr-reserve-gb').value) || 0);
+      const quotaB = quotaGB * GB;
+      const reserveB = reserveGB * GB;
+
+      let usedB = editingProfileObj ? Number(editingProfileObj.used_bytes || 0) : 0;
+      const rawCal = Number(document.getElementById('tr-cal-val').value);
+      const unitMul = document.getElementById('tr-cal-unit').value === 'MB' ? MB : GB;
+      if (curCalMode === 'used' && !isNaN(rawCal) && document.getElementById('tr-cal-val').value !== '') {
+        usedB = Math.max(0, rawCal * unitMul);
+      } else if (curCalMode === 'remain' && !isNaN(rawCal) && document.getElementById('tr-cal-val').value !== '') {
+        usedB = Math.max(0, quotaB - rawCal * unitMul);
+      }
+
+      const rawRem = Math.max(0, quotaB - usedB);
+      const usableRem = Math.max(0, quotaB - reserveB - usedB);
+      const deduct = document.getElementById('tr-deduct-reserve').checked;
+      const cpeLimGB = quotaGB > 0 ? Math.max(1, Math.round(deduct ? Math.max(1, quotaGB - reserveGB) : quotaGB)) : 0;
+
+      document.getElementById('tr-sync-limit-lbl').textContent = cpeLimGB > 0
+        ? `同步月限额（将写入 CPE：${cpeLimGB} GB）与结算日`
+        : '同步月限额与结算日到 CPE';
+
+      const prev = document.getElementById('tr-preview');
+      if (quotaGB > 0) {
+        prev.innerHTML = `预览：本卡已用 <strong>${fmtBytes(usedB)}</strong> · 实际剩余 <strong>${fmtBytes(rawRem)}</strong> · 扣 ${reserveGB} GB 余量后可用 <strong>${fmtBytes(usableRem)}</strong>`;
+      } else {
+        prev.innerHTML = `预览：本卡已用 <strong>${fmtBytes(usedB)}</strong>（尚未填写月套餐总量，填后可计算剩余流量）`;
+      }
+    }
+
+    function renderSimLedgerList(sims) {
+      const el = document.getElementById('tr-sims-list');
+      if (!sims.length) {
+        el.innerHTML = '<div style="padding:20px 0;text-align:center;color:var(--mf-muted);font-size:13px;">尚未记录任何 SIM 卡档案</div>';
+        return;
+      }
+      el.innerHTML = sims.map(s => `
+        <div class="mf-sim-item ${s.is_active ? 'is-active' : ''}">
+          <div class="mf-sim-head">
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+              <strong>${esc(s.alias)}</strong>
+              <span class="mf-badge-sm ${s.is_active ? 'ok' : 'muted'}">${s.is_active ? '当前在位' : '历史离位'}</span>
+              ${s.carrier_name ? `<span class="mf-badge-sm info">${esc(s.carrier_name)}</span>` : ''}
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="mf-btn mf-btn-xs" onclick="openTrafficModal('profile', {profileId:'${esc(s.profile_id)}'})">编辑 / 校准</button>
+              ${s.is_active ? '' : `<button type="button" class="mf-btn mf-btn-xs mf-btn-danger-soft" onclick="deleteSimProfile('${esc(s.profile_id)}','${esc(s.alias)}')">删除</button>`}
+            </div>
+          </div>
+          <div class="mf-sim-meta">
+            <span>ICCID ${esc(s.iccid_masked)}</span>
+            <span>已用 ${fmtBytes(s.used_bytes)}</span>
+            <span>套餐 ${s.monthly_quota_bytes > 0 ? fmtBytes(s.monthly_quota_bytes) : '未设'}</span>
+            ${s.monthly_quota_bytes > 0 ? `<span>可用剩 ${fmtBytes(s.usable_remain_bytes)}（留${fmtBytes(s.reserve_bytes)}）</span>` : ''}
+            <span>每月 ${s.month_start_day} 日清零</span>
+          </div>
+        </div>`).join('');
+    }
+
+    async function submitTrafficModal() {
+      if (curTrafficTab === 'cpe') return saveCpeLimits(false);
+      const btn = document.getElementById('btn-save-traffic');
+      btn.disabled = true;
+      try {
+        const quotaStr = document.getElementById('tr-quota-gb').value.trim();
+        const resStr = document.getElementById('tr-reserve-gb').value.trim();
+        const calStr = document.getElementById('tr-cal-val').value.trim();
+        const syncLimit = document.getElementById('tr-sync-limit').checked;
+        const payload = {
+          profile_id: editingProfileId,
+          alias: document.getElementById('tr-alias').value.trim(),
+          monthly_quota_gb: quotaStr === '' ? 0 : Number(quotaStr),
+          reserve_gb: resStr === '' ? 1 : Number(resStr),
+          month_start_day: Number(document.getElementById('tr-start-day').value) || 1,
+          calibrate_mode: curCalMode,
+          calibrate_unit: document.getElementById('tr-cal-unit').value,
+          calibrated_note: document.getElementById('tr-cal-note').value.trim(),
+          sync_used_to_cpe: document.getElementById('tr-sync-used').checked,
+          sync_limit_to_cpe: syncLimit,
+          deduct_reserve: document.getElementById('tr-deduct-reserve').checked,
+          sync_start_day_cpe: syncLimit,
+          save_flash: document.getElementById('tr-sync-flash').checked
+        };
+        if (curCalMode !== 'none' && calStr !== '') {
+          payload.calibrate_value = Number(calStr);
+        }
+        const res = await fetch('/api/traffic/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const d = await res.json();
+        if (!res.ok) {
+          toast('保存失败：' + (d.error || '未知错误'));
+        } else {
+          closeTrafficModal();
+          toast(d.message || 'SIM 卡流量档案已保存');
+          setTimeout(loadOverview, 900);
+        }
+      } catch (e) {
+        toast('保存请求失败');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function saveCpeLimits(onlyFlash) {
+      const btn = document.getElementById(onlyFlash ? 'btn-cpe-flash' : 'btn-save-traffic');
+      btn.disabled = true;
+      try {
+        let payload;
+        if (onlyFlash) {
+          payload = { save_flash: true };
+        } else {
+          const mEn = document.getElementById('cpe-month-en').checked;
+          const tEn = document.getElementById('cpe-today-en').checked;
+          payload = {
+            month_start_day: Number(document.getElementById('cpe-start-day').value) || 1,
+            month_limit_enable: mEn,
+            today_limit_enable: tEn,
+            save_flash: true
+          };
+          const mVal = document.getElementById('cpe-month-gb').value.trim();
+          const tVal = document.getElementById('cpe-today-mb').value.trim();
+          if (mEn && mVal !== '') payload.month_limit_gb = Number(mVal);
+          if (tEn && tVal !== '') payload.today_limit_mb = Number(tVal);
+        }
+        const res = await fetch('/api/traffic/cpe-limits', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const d = await res.json();
+        if (!res.ok) {
+          toast('操作失败：' + (d.error || '未知错误'));
+        } else {
+          if (!onlyFlash) closeTrafficModal();
+          toast(d.message || 'CPE 原厂流量限制已更新');
+          setTimeout(loadOverview, 1500);
+        }
+      } catch (e) {
+        toast('请求失败');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function dismissTrafficHint(smsId) {
+      try {
+        const res = await fetch('/api/traffic/dismiss-hint', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sms_id: smsId })
+        });
+        if (res.ok) {
+          document.getElementById('traffic-sms-banner').style.display = 'none';
+          toast('已忽略该条流量短信提示');
+          setTimeout(loadOverview, 400);
+        }
+      } catch (e) { toast('操作失败'); }
+    }
+
+    async function deleteSimProfile(id, alias) {
+      if (!confirm(`确认删除历史 SIM 卡档案「${alias}」？`)) return;
+      try {
+        const res = await fetch('/api/traffic/profile?id=' + encodeURIComponent(id), { method: 'DELETE' });
+        const d = await res.json();
+        if (!res.ok) {
+          toast('删除失败：' + (d.error || ''));
+        } else {
+          toast(d.message || '已删除');
+          await loadOverview();
+          renderSimLedgerList((lastOverview && lastOverview.sim_profiles) || []);
+          document.getElementById('cnt-sim-tab').textContent = ((lastOverview && lastOverview.sim_profiles) || []).length;
+        }
+      } catch (e) { toast('请求失败'); }
     }
     function closeSendSmsModal() { document.getElementById('sendsms-modal').classList.remove('is-open'); }
     function fillSmsPreset(phone, text) {
@@ -1641,6 +2261,7 @@
       }
     }, 1000);
 
+    initStartDaySelects();
     applyTheme();
     loadOverview();
     loadSms();
