@@ -52,6 +52,31 @@ type NeighbourCell struct {
 	SINRNo float64 `json:"sinr_num"`
 }
 
+type HostDevice struct {
+	Index      int    `json:"index"`
+	Name       string `json:"name"`
+	HostName   string `json:"host_name"`
+	DevName    string `json:"dev_name"`
+	MAC        string `json:"mac"`
+	IP         string `json:"ip"`
+	IPv6       string `json:"ipv6"`
+	Active     bool   `json:"active"`
+	AccessType string `json:"access_type"` // wired | wifi24 | wifi5 | wifi
+	AccessText string `json:"access_text"` // e.g. 有线 LAN1 / 5G Wi-Fi
+	Port       string `json:"port"`
+	UpSpeed    int64  `json:"up_speed"`   // Kbps
+	DownSpeed  int64  `json:"down_speed"` // Kbps
+	OnlineSec  int64  `json:"online_sec"`
+}
+
+type WiFiBandInfo struct {
+	Band      string `json:"band"` // 2.4G | 5G
+	SSID      string `json:"ssid"`
+	Enabled   bool   `json:"enabled"`
+	Bandwidth string `json:"bandwidth"`
+	Channel   string `json:"channel"`
+}
+
 type Snapshot struct {
 	FetchedAt int64 `json:"fetched_at"`
 
@@ -117,6 +142,35 @@ type Snapshot struct {
 	MonthTotalBytes int64 `json:"month_total_bytes"`
 	SpeedRxBytes    int64 `json:"speed_rx_bytes"`
 	SpeedTxBytes    int64 `json:"speed_tx_bytes"`
+
+	// Modem, SIM, WAN IPv6, Antenna, LockCell, TimedReboot
+	ModemModel      string `json:"modem_model"`
+	ModemSW         string `json:"modem_sw"`
+	SIMSlot         string `json:"sim_slot"`
+	IMEI            string `json:"imei"`
+	IMSI            string `json:"imsi"`
+	ICCID           string `json:"iccid"`
+	PhoneNumber     string `json:"phone_number"`
+	APN             string `json:"apn"`
+	AntennaMode     string `json:"antenna_mode"`
+	LockCellEnable  string `json:"lock_cell_enable"`
+	LockCellPCI     string `json:"lock_cell_pci"`
+	LockCellARFCN   string `json:"lock_cell_arfcn"`
+	TimedRebootEn   bool   `json:"timed_reboot_en"`
+	TimedRebootText string `json:"timed_reboot_text"`
+	WANStatus       string `json:"wan_status"`
+	WANIP           string `json:"wan_ip"`
+	WANIPv6         string `json:"wan_ipv6"`
+	WANIPv6Prefix   string `json:"wan_ipv6_prefix"`
+	WANDNS          string `json:"wan_dns"`
+	WANIPv6DNS      string `json:"wan_ipv6_dns"`
+	WiFiBandSteer   bool   `json:"wifi_band_steer"`
+	WiFiBands       []WiFiBandInfo `json:"wifi_bands"`
+
+	// Connected LAN / Wi-Fi Hosts
+	OnlineHosts  int          `json:"online_hosts"`
+	OfflineHosts int          `json:"offline_hosts"`
+	Hosts        []HostDevice `json:"hosts"`
 
 	Carriers   []CarrierInfo   `json:"carriers"`
 	Neighbours []NeighbourCell `json:"neighbours"`
@@ -439,6 +493,34 @@ func (c *Client) SetXMLNodes(urls, values map[string]string) error {
 	return err
 }
 
+func (c *Client) GetXMLChildNodes(url string, node map[string]string) ([]map[string]string, error) {
+	txt, err := c.postEncrypted("/fh_api/tmp/FHAPIS", "get_xml_childnode_value", map[string]any{
+		"url":  url,
+		"node": node,
+	}, true)
+	if err != nil {
+		return nil, err
+	}
+	if txt == "" {
+		return nil, nil
+	}
+	var root struct {
+		Data []map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(txt), &root); err != nil {
+		return nil, fmt.Errorf("parse childnode json: %w", err)
+	}
+	out := make([]map[string]string, 0, len(root.Data))
+	for _, row := range root.Data {
+		m := make(map[string]string, len(row))
+		for k, v := range row {
+			m[k] = asStr(v)
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
 func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
 	if c.cachedModel == "" {
 		_, _, _ = c.GetBasicDeviceInfo()
@@ -748,6 +830,164 @@ func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
 		}
 	}
 
+	// Group 4: Modem, SIM, WAN IPv6, Wi-Fi, Antenna, LockCell, TimedReboot
+	g4, err4 := c.GetXMLNodes(map[string]string{
+		"ModemModel":      "DeviceInfo.ModemModel",
+		"ModemSW":         "DeviceInfo.MobileModuleSoftwareVersion",
+		"SimSlot":         "X_FH_MobileNetwork.NetworkSettings.X_FH_SIM_Slot",
+		"Antenna":         "X_FH_MobileNetwork.NetworkSettings.AntennaOutterSwitch",
+		"IMEI":            "X_FH_MobileNetwork.SIM.1.IMEI",
+		"IMSI":            "X_FH_MobileNetwork.SIM.1.IMSI",
+		"ICCID":           "X_FH_MobileNetwork.SIM.1.ICCID",
+		"PhoneNumber":     "X_FH_MobileNetwork.SIM.1.PhoneNumber",
+		"APN1":            "X_FH_MobileNetwork.ConfigurationManagement.Management.1.APN",
+		"LockCellEnable":  "X_FH_MobileNetwork.LockCellList.LockEnable",
+		"LockCellNRARFCN": "X_FH_MobileNetwork.LockCellList.NRARFCN",
+		"LockCellNRPCI":   "X_FH_MobileNetwork.LockCellList.PCI",
+		"TimedRebootEn":   "DeviceInfo.TimedReboot.1.enable",
+		"TimedRebootTime": "DeviceInfo.TimedReboot.1.time",
+		"TimedRebootDays": "DeviceInfo.TimedReboot.1.week_of_day",
+		"WifiBandSteer":   "WiFi.WifiBandSteering.Enable",
+		"SSID1":           "WiFi.SSID.1.SSID",
+		"SSID1En":         "WiFi.SSID.1.Enable",
+		"SSID5":           "WiFi.SSID.5.SSID",
+		"SSID5En":         "WiFi.SSID.5.Enable",
+		"Radio1BW":        "WiFi.Radio.1.OperatingChannelBandwidth",
+		"Radio1Ch":        "WiFi.Radio.1.Channel",
+		"Radio2BW":        "WiFi.Radio.2.OperatingChannelBandwidth",
+		"Radio2Ch":        "WiFi.Radio.2.Channel",
+		"WAN1Status":      "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.ConnectionStatus",
+		"WAN1IP":          "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.ExternalIPAddress",
+		"WAN1IPv6":        "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.X_FH_IPv6IPAddress",
+		"WAN1IPv6Prefix":  "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.X_FH_IPv6Prefix",
+		"WAN1DNS":         "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.DNSServers",
+		"WAN1IPv6DNS":     "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.X_FH_IPv6DNSServers",
+	})
+	if err4 == nil {
+		snap.ModemModel = cleanVal(g4["ModemModel"])
+		snap.ModemSW = cleanVal(g4["ModemSW"])
+		snap.SIMSlot = mapSimSlot(g4["SimSlot"])
+		snap.IMEI = cleanVal(g4["IMEI"])
+		snap.IMSI = cleanVal(g4["IMSI"])
+		snap.ICCID = cleanVal(g4["ICCID"])
+		snap.PhoneNumber = cleanVal(g4["PhoneNumber"])
+		snap.APN = cleanVal(g4["APN1"])
+		if g4["Antenna"] == "1" {
+			snap.AntennaMode = "外置天线"
+		} else if g4["Antenna"] == "0" {
+			snap.AntennaMode = "内置天线"
+		}
+		snap.LockCellEnable = g4["LockCellEnable"]
+		snap.LockCellARFCN = cleanVal(g4["LockCellNRARFCN"])
+		snap.LockCellPCI = cleanVal(g4["LockCellNRPCI"])
+		snap.TimedRebootEn = g4["TimedRebootEn"] == "1"
+		snap.TimedRebootText = formatTimedReboot(snap.TimedRebootEn, g4["TimedRebootDays"], g4["TimedRebootTime"])
+		snap.WANStatus = cleanVal(g4["WAN1Status"])
+		snap.WANIP = cleanVal(g4["WAN1IP"])
+		snap.WANIPv6 = cleanVal(g4["WAN1IPv6"])
+		snap.WANIPv6Prefix = cleanVal(g4["WAN1IPv6Prefix"])
+		snap.WANDNS = cleanVal(g4["WAN1DNS"])
+		snap.WANIPv6DNS = cleanVal(g4["WAN1IPv6DNS"])
+		snap.WiFiBandSteer = g4["WifiBandSteer"] == "1"
+		if cleanVal(g4["SSID1"]) != "" {
+			snap.WiFiBands = append(snap.WiFiBands, WiFiBandInfo{
+				Band:      "2.4G",
+				SSID:      cleanVal(g4["SSID1"]),
+				Enabled:   g4["SSID1En"] == "1",
+				Bandwidth: cleanVal(g4["Radio1BW"]),
+				Channel:   cleanVal(g4["Radio1Ch"]),
+			})
+		}
+		if cleanVal(g4["SSID5"]) != "" {
+			snap.WiFiBands = append(snap.WiFiBands, WiFiBandInfo{
+				Band:      "5G",
+				SSID:      cleanVal(g4["SSID5"]),
+				Enabled:   g4["SSID5En"] == "1",
+				Bandwidth: cleanVal(g4["Radio2BW"]),
+				Channel:   cleanVal(g4["Radio2Ch"]),
+			})
+		}
+		// Keep non-sensitive fields in raw debug
+		safeG4 := make(map[string]string, len(g4))
+		for k, v := range g4 {
+			if k == "IMEI" || k == "IMSI" || k == "ICCID" || k == "PhoneNumber" {
+				safeG4[k] = "<masked>"
+			} else {
+				safeG4[k] = v
+			}
+		}
+		raw["extended"] = safeG4
+	}
+
+	// Group 5: Connected LAN & Wi-Fi Hosts (online + offline)
+	hostRows, err5 := c.GetXMLChildNodes("LANDevice.1.Hosts.Host.", map[string]string{
+		"HostName":        "HostName",
+		"DevName":         "DevName",
+		"MACAddress":      "MACAddress",
+		"IPAddress":       "IPAddress",
+		"IPv6Address":     "IPv6Address",
+		"Active":          "Active",
+		"UpSpeed":         "UpSpeed",
+		"DownSpeed":       "DownSpeed",
+		"ConnectionType":  "ConnectionType",
+		"Port":            "Port",
+		"OnlineTime":      "OnlineTime",
+		"Layer2Interface": "Layer2Interface",
+	})
+	if err5 == nil {
+		hosts := make([]HostDevice, 0, len(hostRows))
+		for _, row := range hostRows {
+			mac := strings.ToUpper(cleanVal(row["MACAddress"]))
+			if mac == "" {
+				continue
+			}
+			active := row["Active"] == "1"
+			devName := cleanVal(row["DevName"])
+			hostName := cleanVal(row["HostName"])
+			if strings.EqualFold(hostName, "unknown") {
+				hostName = ""
+			}
+			dispName := firstNonEmpty(devName, hostName, mac)
+			aType, aText := parseHostAccess(row["ConnectionType"], row["Layer2Interface"], row["Port"])
+			hd := HostDevice{
+				Index:      int(parseInt64(row["child_node_idx"])),
+				Name:       dispName,
+				HostName:   hostName,
+				DevName:    devName,
+				MAC:        mac,
+				IP:         cleanVal(row["IPAddress"]),
+				IPv6:       cleanVal(row["IPv6Address"]),
+				Active:     active,
+				AccessType: aType,
+				AccessText: aText,
+				Port:       cleanVal(row["Port"]),
+				UpSpeed:    parseInt64(row["UpSpeed"]),
+				DownSpeed:  parseInt64(row["DownSpeed"]),
+				OnlineSec:  parseInt64(row["OnlineTime"]),
+			}
+			if active {
+				snap.OnlineHosts++
+			} else {
+				snap.OfflineHosts++
+			}
+			hosts = append(hosts, hd)
+		}
+		sort.Slice(hosts, func(i, j int) bool {
+			if hosts[i].Active != hosts[j].Active {
+				return hosts[i].Active
+			}
+			if hosts[i].DownSpeed+hosts[i].UpSpeed != hosts[j].DownSpeed+hosts[j].UpSpeed {
+				return hosts[i].DownSpeed+hosts[i].UpSpeed > hosts[j].DownSpeed+hosts[j].UpSpeed
+			}
+			if hosts[i].OnlineSec != hosts[j].OnlineSec {
+				return hosts[i].OnlineSec > hosts[j].OnlineSec
+			}
+			return hosts[i].Name < hosts[j].Name
+		})
+		snap.Hosts = hosts
+		raw["hosts_count"] = len(hosts)
+	}
+
 	return snap, raw, nil
 }
 
@@ -838,6 +1078,114 @@ func (c *Client) ReconnectCellular() error {
 		return fmt.Errorf("disable airplane mode: %w", err)
 	}
 	return nil
+}
+
+func (c *Client) SendSMS(phone, content string) error {
+	phone = strings.TrimSpace(phone)
+	content = strings.TrimSpace(content)
+	if phone == "" || content == "" {
+		return errors.New("收件号码和短信内容不能为空")
+	}
+	schema := "GSM_8BIT"
+	for _, r := range content {
+		if r >= 1000 {
+			schema = "GSM_UCS2"
+			break
+		}
+	}
+	txt, err := c.postEncrypted("/fh_api/tmp/FHAPIS", "send_msg", map[string]string{
+		"recv_number":   phone,
+		"encode_schema": schema,
+		"content":       content,
+	}, true)
+	if err != nil {
+		return err
+	}
+	if txt != "" {
+		var res struct {
+			Result any `json:"result"`
+		}
+		if err := json.Unmarshal([]byte(txt), &res); err == nil && res.Result != nil {
+			rStr := asStr(res.Result)
+			if rStr != "" && rStr != "0" && strings.ToLower(rStr) != "true" {
+				return fmt.Errorf("CPE 返回发送失败 (result=%s)", rStr)
+			}
+		}
+	}
+	return nil
+}
+
+func (c *Client) RebootCPE() error {
+	_, _ = c.postEncrypted("/fh_api/tmp/FHAPIS", "do_cmd_web", map[string]string{"key": "RECORD_MESSAGE_WEB"}, true)
+	_, err := c.postEncrypted("/fh_api/tmp/FHAPIS", "do_cmd_web", map[string]string{"key": "REBOOT_WEB"}, true)
+	if err != nil {
+		return fmt.Errorf("reboot cpe: %w", err)
+	}
+	c.ResetSession()
+	return nil
+}
+
+func parseHostAccess(connType, l2, port string) (string, string) {
+	low := strings.ToLower(l2)
+	if strings.Contains(low, "wlanconfiguration.") {
+		idxStr := l2[strings.LastIndex(l2, ".")+1:]
+		idx := parseInt64(idxStr)
+		if idx >= 5 {
+			return "wifi5", "5G Wi-Fi"
+		}
+		return "wifi24", "2.4G Wi-Fi"
+	}
+	if strings.Contains(low, "lanethernetinterfaceconfig.") {
+		idxStr := l2[strings.LastIndex(l2, ".")+1:]
+		if idxStr != "" {
+			return "wired", "有线 LAN" + idxStr
+		}
+		return "wired", "有线"
+	}
+	if connType == "1" {
+		return "wifi", "Wi-Fi"
+	}
+	if port != "" && port != "0" {
+		return "wired", "有线 LAN" + port
+	}
+	return "wired", "有线"
+}
+
+func mapSimSlot(v string) string {
+	switch strings.TrimSpace(v) {
+	case "0", "1":
+		return "实体 SIM 卡"
+	case "2":
+		return "内置 eSIM"
+	default:
+		return "实体 SIM 卡"
+	}
+}
+
+func formatTimedReboot(en bool, days, t string) string {
+	if !en {
+		return "未开启"
+	}
+	dayMap := map[string]string{
+		"Monday": "周一", "Tuesday": "周二", "Wednesday": "周三",
+		"Thursday": "周四", "Friday": "周五", "Saturday": "周六", "Sunday": "周日",
+		"Everyday": "每天", "All": "每天",
+	}
+	var out []string
+	for _, d := range splitList(days) {
+		if cn, ok := dayMap[d]; ok {
+			out = append(out, cn)
+		} else if d != "" {
+			out = append(out, d)
+		}
+	}
+	if len(out) == 7 {
+		return "每天 " + t
+	}
+	if len(out) == 0 {
+		return "已开启 " + t
+	}
+	return "每" + strings.Join(out, "、") + " " + t
 }
 
 func smsFingerprint(phone, smsTime, content string, isSent bool) string {

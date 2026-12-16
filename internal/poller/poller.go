@@ -207,7 +207,11 @@ func (p *Poller) YieldNow(d time.Duration) {
 func (p *Poller) ReconnectCellular() error {
 	p.stateMu.RLock()
 	st := p.state
+	allowed := p.cfg.AllowWebSettings
 	p.stateMu.RUnlock()
+	if !allowed {
+		return errors.New("当前为只读模式（ALLOW_WEB_SETTINGS=false）")
+	}
 	if st == "unconfigured" {
 		return errors.New("尚未配置 CPE 登录密码")
 	}
@@ -737,4 +741,69 @@ func normalizePushMode(m string) string {
 		return "all"
 	}
 	return "otp"
+}
+
+func (p *Poller) SendSMS(phone, content string) error {
+	p.stateMu.RLock()
+	st := p.state
+	allowed := p.cfg.AllowWebSettings
+	p.stateMu.RUnlock()
+	if !allowed {
+		return errors.New("当前为只读模式（ALLOW_WEB_SETTINGS=false）")
+	}
+	if st == "unconfigured" {
+		return errors.New("尚未配置 CPE 登录密码")
+	}
+
+	p.cpeMu.Lock()
+	defer p.cpeMu.Unlock()
+
+	if err := p.ensureLoginLocked(); err != nil {
+		p.handleAuthErr(err)
+		return err
+	}
+	log.Printf("[poller] sending SMS to %s (len=%d)", phone, len(content))
+	if err := p.client.SendSMS(phone, content); err != nil {
+		p.handleAuthErr(err)
+		return err
+	}
+	// Refresh SMS list shortly after sending so the sent message appears in Outbox
+	go func() {
+		time.Sleep(2 * time.Second)
+		p.signalWake()
+	}()
+	return nil
+}
+
+func (p *Poller) RebootCPE() error {
+	p.stateMu.RLock()
+	st := p.state
+	allowed := p.cfg.AllowWebSettings
+	p.stateMu.RUnlock()
+	if !allowed {
+		return errors.New("当前为只读模式（ALLOW_WEB_SETTINGS=false）")
+	}
+	if st == "unconfigured" {
+		return errors.New("尚未配置 CPE 登录密码")
+	}
+
+	p.cpeMu.Lock()
+	defer p.cpeMu.Unlock()
+
+	if err := p.ensureLoginLocked(); err != nil {
+		p.handleAuthErr(err)
+		return err
+	}
+	log.Printf("[poller] rebooting CPE via do_cmd_web REBOOT_WEB...")
+	if err := p.client.RebootCPE(); err != nil {
+		p.handleAuthErr(err)
+		return err
+	}
+	p.stateMu.Lock()
+	p.state = "connecting"
+	p.lastError = "CPE 正在重启，预计 60–90 秒后自动重连"
+	p.lastIPSync = time.Time{}
+	p.lastRFSync = time.Time{}
+	p.stateMu.Unlock()
+	return nil
 }

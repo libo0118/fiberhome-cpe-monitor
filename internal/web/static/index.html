@@ -250,6 +250,35 @@
     .mf-link-btn { border: 0; background: transparent; color: var(--mf-muted); font: inherit; font-size: 11.5px; cursor: pointer; padding: 0; text-decoration: underline; }
     .mf-link-btn:hover { color: var(--mf-danger); }
 
+    /* Connected hosts list (Maofan client-list style) */
+    .mf-host-list { display: flex; flex-direction: column; }
+    .mf-host-row { display: flex; align-items: center; gap: 11px; padding: 10px 6px; border-bottom: 1px solid var(--mf-border-soft); border-radius: 10px; transition: background 0.12s ease; }
+    .mf-host-row:last-child { border-bottom: 0; }
+    .mf-host-row:hover { background: var(--mf-hover); }
+    .mf-host-main { flex: 1; min-width: 0; }
+    .mf-host-name { font-size: 13.5px; font-weight: 600; color: var(--mf-ink); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .mf-host-sub { font-size: 12px; color: var(--mf-muted); font-family: var(--mf-mono); margin-top: 2px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+    .mf-host-right { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; font-size: 12px; }
+    .mf-host-speed { font-family: var(--mf-mono); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .mf-host-more { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--mf-border-soft); text-align: center; }
+
+    /* Right column mini resource bars */
+    .mf-res-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 12px; }
+    .mf-res-item { display: flex; flex-direction: column; gap: 5px; }
+    .mf-res-top { display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; }
+    .mf-res-label { color: var(--mf-muted); }
+    .mf-res-val { font-family: var(--mf-mono); font-weight: 650; color: var(--mf-ink); }
+
+    /* Wi-Fi pills & SIM section divider */
+    .mf-wifi-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+    .mf-wifi-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; border-radius: 10px; background: var(--mf-card-subtle); border: 1px solid var(--mf-border-soft); font-size: 12.5px; }
+    .mf-sec-div { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 6px; padding-top: 10px; border-top: 1px solid var(--mf-border-soft); font-size: 12px; font-weight: 600; color: var(--mf-muted); }
+    .mf-preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .mf-textarea { width: 100%; min-height: 84px; resize: vertical; background: var(--mf-card-subtle); border: 1px solid var(--mf-border); color: var(--mf-ink); border-radius: 9px; padding: 8px 10px; font: inherit; font-size: 13px; outline: none; line-height: 1.5; }
+    .mf-textarea:focus { border-color: var(--mf-accent); background: var(--mf-card); }
+    .mf-btn-danger-soft { color: var(--mf-danger-fg); border-color: rgba(229, 72, 77, 0.28); }
+    .mf-btn-danger-soft:hover:not(:disabled) { background: var(--mf-danger-bg); }
+
     .mf-toast { position: fixed; right: 20px; bottom: 20px; z-index: 1000; background: var(--mf-primary); color: var(--mf-primary-fg); padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 500; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; max-width: 90vw; }
     .mf-toast.is-show { opacity: 1; transform: translateY(0); }
 
@@ -287,9 +316,13 @@
             <svg class="mf-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
             设置
           </button>
-          <button class="mf-btn" onclick="openReconnectModal()">
+          <button id="btn-reconnect" class="mf-btn" onclick="openReconnectModal()">
             <svg class="mf-ico" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 014-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 01-4 4H3"/></svg>
             重拨换 IP
+          </button>
+          <button id="btn-reboot" class="mf-btn mf-btn-danger-soft" onclick="openRebootModal()">
+            <svg class="mf-ico" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 11-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+            重启 CPE
           </button>
           <button id="btn-refresh" class="mf-btn mf-btn-primary" onclick="doRefresh()">
             <svg class="mf-ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
@@ -408,16 +441,36 @@
           <div class="mf-card">
             <div class="mf-card-head">
               <div class="mf-card-title-left">
+                <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+                <h3>接入终端</h3>
+                <div class="mf-seg" style="margin-left:4px;">
+                  <button class="mf-seg-btn is-active" data-host="online" onclick="setHostTab('online')">在线 <span id="cnt-host-on">0</span></button>
+                  <button class="mf-seg-btn" data-host="offline" onclick="setHostTab('offline')">离线 <span id="cnt-host-off">0</span></button>
+                </div>
+              </div>
+              <span id="host-sub-note" class="mf-title-sub" style="border:0;padding:0;">直连 CPE 的有线 / Wi-Fi 终端</span>
+            </div>
+            <div id="host-list" class="mf-host-list"></div>
+          </div>
+
+          <div class="mf-card">
+            <div class="mf-card-head">
+              <div class="mf-card-title-left">
                 <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
                 <h3>短信历史</h3>
                 <div class="mf-seg" style="margin-left:4px;">
                   <button class="mf-seg-btn is-active" data-sms="all" onclick="setSmsFilter('all')">全部 <span id="cnt-all">0</span></button>
                   <button class="mf-seg-btn" data-sms="otp" onclick="setSmsFilter('otp')">验证码 <span id="cnt-otp">0</span></button>
                   <button class="mf-seg-btn" data-sms="notice" onclick="setSmsFilter('notice')">通知 <span id="cnt-notice">0</span></button>
+                  <button class="mf-seg-btn" data-sms="sent" onclick="setSmsFilter('sent')">已发 <span id="cnt-sent">0</span></button>
                 </div>
               </div>
               <div class="mf-sms-toolbar">
                 <input id="sms-search" class="mf-input" type="text" placeholder="搜索号码、发件方或内容" oninput="debouncedLoadSms()" />
+                <button id="btn-send-sms" class="mf-btn mf-btn-xs mf-btn-primary" onclick="openSendSmsModal()">
+                  <svg class="mf-ico" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                  发短信
+                </button>
                 <button class="mf-btn mf-btn-xs" onclick="doTestPush()">
                   <svg class="mf-ico" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
                   测试推送
@@ -473,8 +526,20 @@
           <div class="mf-card">
             <div class="mf-card-head">
               <div class="mf-card-title-left">
+                <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>
+                <h3>系统负载与硬件</h3>
+              </div>
+              <span id="sys-modem-badge" class="mf-badge-sm muted">—</span>
+            </div>
+            <div id="sys-bars" class="mf-res-grid"></div>
+            <div id="kv-sys" class="mf-kv-list"></div>
+          </div>
+
+          <div class="mf-card">
+            <div class="mf-card-head">
+              <div class="mf-card-title-left">
                 <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0114.08 0M8.53 16.11a6 6 0 016.95 0M12 20h.01"/></svg>
-                <h3>射频与签约参数</h3>
+                <h3>射频、WAN 与锁频</h3>
               </div>
               <span id="rf-mode-badge" class="mf-badge-sm info">—</span>
             </div>
@@ -485,11 +550,17 @@
             <div class="mf-card-head">
               <div class="mf-card-title-left">
                 <svg class="mf-ico mf-card-ico" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 12h.01M10 12h.01M14 12h4"/></svg>
-                <h3>流量、锁频与设备</h3>
+                <h3>Wi-Fi、流量与 SIM 卡</h3>
               </div>
-              <span class="mf-badge-sm muted">Go 单二进制</span>
+              <span id="wifi-steer-badge" class="mf-badge-sm muted">Wi-Fi</span>
             </div>
+            <div id="wifi-list" class="mf-wifi-list"></div>
             <div id="kv-dev" class="mf-kv-list"></div>
+            <div class="mf-sec-div">
+              <span>SIM 卡信息</span>
+              <button type="button" class="mf-link-btn" style="color:var(--mf-accent);" id="btn-sim-eye" onclick="toggleSimReveal()">显示敏感号</button>
+            </div>
+            <div id="kv-sim" class="mf-kv-list"></div>
           </div>
 
         </div>
@@ -567,6 +638,51 @@
     </div>
   </div>
 
+  <div id="reboot-modal" class="mf-modal-bg" onclick="if(event.target===this) closeRebootModal()">
+    <div class="mf-modal">
+      <div class="mf-modal-body">
+        <h4>确认重启烽火 5G CPE？</h4>
+        <p>设备将完全重启并重新注网，期间断网约 60–90 秒；锁频设置与本地已归档短信不会丢失。</p>
+      </div>
+      <div class="mf-modal-foot">
+        <button class="mf-btn" onclick="closeRebootModal()">取消</button>
+        <button id="btn-confirm-reboot" class="mf-btn mf-btn-primary" onclick="doReboot()">确认重启</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="sendsms-modal" class="mf-modal-bg" onclick="if(event.target===this) closeSendSmsModal()">
+    <div class="mf-modal mf-modal-lg">
+      <div class="mf-modal-body">
+        <h4>发送短信</h4>
+        <p>通过 CPE 内 SIM 卡发送短信（例如给运营商发查询指令，回复会自动进入收件箱）。</p>
+        <div class="mf-form-grid">
+          <div class="mf-field">
+            <div class="mf-label-row"><label for="sms-to-phone">收件号码</label></div>
+            <input id="sms-to-phone" class="mf-field-input mf-mono" type="text" placeholder="例如 10086 / 10001 / 手机号" />
+            <div class="mf-preset-row">
+              <button type="button" class="mf-btn mf-btn-xs" onclick="fillSmsPreset('10086','CXLL')">移动查流量 (CXLL)</button>
+              <button type="button" class="mf-btn mf-btn-xs" onclick="fillSmsPreset('10086','YE')">移动查余额 (YE)</button>
+              <button type="button" class="mf-btn mf-btn-xs" onclick="fillSmsPreset('10001','108')">电信查流量 (108)</button>
+              <button type="button" class="mf-btn mf-btn-xs" onclick="fillSmsPreset('10010','CXLL')">联通查流量 (CXLL)</button>
+            </div>
+          </div>
+          <div class="mf-field">
+            <div class="mf-label-row">
+              <label for="sms-to-content">短信内容</label>
+              <span id="sms-char-cnt" class="mf-field-hint mf-mono">0 字</span>
+            </div>
+            <textarea id="sms-to-content" class="mf-textarea" placeholder="请输入要发送的内容…" oninput="updateSmsCharCnt()"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="mf-modal-foot">
+        <button class="mf-btn" onclick="closeSendSmsModal()">取消</button>
+        <button id="btn-confirm-sendsms" class="mf-btn mf-btn-primary" onclick="doSendSms()">立即发送</button>
+      </div>
+    </div>
+  </div>
+
   <div id="reconnect-modal" class="mf-modal-bg" onclick="if(event.target===this) closeReconnectModal()">
     <div class="mf-modal">
       <div class="mf-modal-body">
@@ -589,6 +705,10 @@
     let smsTotalPages = 1;
     let curRange = '1h';
     let curCellTab = 'ca';
+    let curHostTab = 'online';
+    let showAllOffline = false;
+    let revealSim = false;
+    let lastSnap = null;
     let lastHistory = [];
     let yieldEndUnix = 0;
     let searchTimer = null;
@@ -646,6 +766,101 @@
       return /dbm/i.test(s) ? s : s + ' dBm';
     }
 
+    function fmtKbps(k) {
+      k = Number(k || 0);
+      if (!k) return '0 Kbps';
+      if (k >= 1024) return (k / 1024).toFixed(1) + ' Mbps';
+      return Math.round(k) + ' Kbps';
+    }
+
+    function maskSecret(v) {
+      if (!v) return '—';
+      const s = String(v).trim();
+      if (revealSim) return s;
+      if (s.length <= 6) return '****';
+      return s.slice(0, 4) + '****' + s.slice(-4);
+    }
+
+    function setHostTab(t) {
+      curHostTab = t;
+      showAllOffline = false;
+      document.querySelectorAll('[data-host]').forEach(el => el.classList.toggle('is-active', el.dataset.host === t));
+      if (lastSnap) renderHosts(lastSnap);
+    }
+
+    function toggleAllOffline() {
+      showAllOffline = !showAllOffline;
+      if (lastSnap) renderHosts(lastSnap);
+    }
+
+    function toggleSimReveal() {
+      revealSim = !revealSim;
+      document.getElementById('btn-sim-eye').textContent = revealSim ? '隐藏敏感号' : '显示敏感号';
+      if (lastSnap) renderSimCard(lastSnap);
+    }
+
+    function renderHosts(snap) {
+      const all = snap.hosts || [];
+      const online = all.filter(h => h.active);
+      const offline = all.filter(h => !h.active);
+      document.getElementById('cnt-host-on').textContent = online.length;
+      document.getElementById('cnt-host-off').textContent = offline.length;
+
+      const list = curHostTab === 'online' ? online : offline;
+      const el = document.getElementById('host-list');
+      if (!list.length) {
+        el.innerHTML = `<div style="padding:20px 0;text-align:center;color:var(--mf-muted);font-size:13px;">${curHostTab === 'online' ? '当前无在线直连终端' : '暂无离线历史终端'}</div>`;
+        return;
+      }
+      const limit = (curHostTab === 'offline' && !showAllOffline) ? 6 : list.length;
+      const shown = list.slice(0, limit);
+      let html = shown.map(h => {
+        const isWifi = h.access_type && h.access_type.startsWith('wifi');
+        const ico = isWifi
+          ? '<svg class="mf-ico" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0114.08 0M8.53 16.11a6 6 0 016.95 0M12 20h.01"/></svg>'
+          : '<svg class="mf-ico" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
+        const badgeCls = h.active ? (isWifi ? 'info' : 'ok') : 'muted';
+        const subParts = [];
+        if (h.ip) subParts.push(esc(h.ip));
+        if (h.mac) subParts.push(esc(h.mac));
+        if (h.active && h.ipv6) subParts.push('IPv6 ' + esc(h.ipv6));
+        const rightHTML = h.active
+          ? `<div class="mf-host-speed"><span style="color:var(--mf-down)">↓ ${fmtKbps(h.down_speed)}</span><span style="color:var(--mf-up)">↑ ${fmtKbps(h.up_speed)}</span></div>
+             <div style="color:var(--mf-muted);">在线 ${fmtUptime(h.online_sec)}</div>`
+          : `<span class="mf-badge-sm muted">离线</span>`;
+        return `
+          <div class="mf-host-row">
+            <div class="mf-row-icon ${h.active ? 'is-otp' : ''}">${ico}</div>
+            <div class="mf-host-main">
+              <div class="mf-host-name">
+                <span>${esc(h.name)}</span>
+                <span class="mf-badge-sm ${badgeCls}">${esc(h.access_text || '有线')}</span>
+              </div>
+              <div class="mf-host-sub">${subParts.map(p => `<span>${p}</span>`).join('')}</div>
+            </div>
+            <div class="mf-host-right">${rightHTML}</div>
+          </div>`;
+      }).join('');
+
+      if (curHostTab === 'offline' && list.length > 6) {
+        html += `<div class="mf-host-more"><button class="mf-btn mf-btn-xs" onclick="toggleAllOffline()">${showAllOffline ? '收起离线列表' : `展开全部 ${list.length} 台离线终端`}</button></div>`;
+      }
+      el.innerHTML = html;
+    }
+
+    function renderSimCard(snap) {
+      const kvSim = [
+        ['当前卡槽', snap.sim_slot || '—', false],
+        ['本机号码', maskSecret(snap.phone_number), true],
+        ['IMEI', maskSecret(snap.imei), true],
+        ['IMSI', maskSecret(snap.imsi), true],
+        ['ICCID', maskSecret(snap.iccid), true]
+      ];
+      document.getElementById('kv-sim').innerHTML = kvSim.map(([k, v, m]) =>
+        `<div class="mf-kv-row"><span class="mf-kv-k">${k}</span><span class="mf-kv-v ${m ? 'mf-mono' : ''}">${esc(v)}</span></div>`
+      ).join('');
+    }
+
     function fmtUptime(sec) {
       sec = Number(sec || 0);
       if (!sec) return '—';
@@ -696,6 +911,7 @@
 
     function renderOverview(d) {
       const snap = d.snapshot || {};
+      lastSnap = snap;
       const stats = d.sms_stats || {};
 
       document.getElementById('hdr-model').textContent = '烽火 ' + (snap.model_name || 'LG6851F');
@@ -712,13 +928,18 @@
       yieldEndUnix = d.yield_until || 0;
 
       document.getElementById('setup-box').classList.toggle('is-show', d.state === 'unconfigured');
-      document.getElementById('btn-settings').style.display = d.allow_web_settings ? 'inline-flex' : 'none';
+      const canEdit = !!d.allow_web_settings;
+      document.getElementById('btn-settings').style.display = canEdit ? 'inline-flex' : 'none';
+      document.getElementById('btn-reconnect').style.display = canEdit ? 'inline-flex' : 'none';
+      document.getElementById('btn-reboot').style.display = canEdit ? 'inline-flex' : 'none';
+      document.getElementById('btn-send-sms').style.display = canEdit ? 'inline-flex' : 'none';
 
       const parts = [];
       if (d.state === 'watching') {
         parts.push(`<span class="mf-status-item"><span class="mf-pulse-dot"></span><span>${esc(snap.rat || '5G')} ${esc(snap.work_mode || '')} 已连接</span></span>`);
         if (snap.carrier_name) parts.push(`<span class="mf-status-item">${esc(snap.carrier_name)}${snap.plmn ? ' (' + esc(snap.plmn) + ')' : ''}</span>`);
         if (snap.public_ip) parts.push(`<span class="mf-status-item mf-mono">出口 ${esc(snap.public_ip)}</span>`);
+        if (snap.wan_ipv6_prefix) parts.push(`<span class="mf-status-item">IPv6 已就绪</span>`);
         parts.push(`<span class="mf-status-item">短信监听中 · ${d.sms_interval_sec || 3}s</span>`);
         if (snap.uptime_sec) parts.push(`<span class="mf-status-item">已运行 ${fmtUptime(snap.uptime_sec)}</span>`);
         actBtn.style.display = 'inline-block';
@@ -791,6 +1012,9 @@
       document.getElementById('cnt-all').textContent = stats.total || 0;
       document.getElementById('cnt-otp').textContent = stats.otp_count || 0;
       document.getElementById('cnt-notice').textContent = stats.notice_count || 0;
+      document.getElementById('cnt-sent').textContent = stats.sent_count || 0;
+
+      renderHosts(snap);
 
       const otp = d.latest_otp;
       const spotBadge = document.getElementById('otp-spot-badge');
@@ -819,7 +1043,49 @@
         spotBody.innerHTML = '<div style="padding:18px 0;text-align:center;color:var(--mf-muted);font-size:13px;">尚未收到验证码短信</div>';
       }
 
+      // Right Col: System Load & Hardware
+      document.getElementById('sys-modem-badge').textContent = snap.modem_model || '5G Modem';
+      const cpuPct = Math.min(100, Math.max(0, Math.round(snap.cpu_usage || 0)));
+      const memPct = Math.min(100, Math.max(0, Math.round(snap.mem_percent || 0)));
+      const t5 = Number(snap.temp_5g || 0);
+      const t4 = Number(snap.temp_4g || 0);
+      const tempPct = v => Math.min(100, Math.max(0, Math.round((v / 85) * 100)));
+      document.getElementById('sys-bars').innerHTML = `
+        <div class="mf-res-item">
+          <div class="mf-res-top"><span class="mf-res-label">CPU 负载</span><span class="mf-res-val">${cpuPct}%</span></div>
+          <div class="mf-bar-track"><div class="mf-bar-fill mf-bar-up" style="width:${cpuPct}%"></div></div>
+        </div>
+        <div class="mf-res-item">
+          <div class="mf-res-top"><span class="mf-res-label">内存使用</span><span class="mf-res-val">${memPct}%</span></div>
+          <div class="mf-bar-track"><div class="mf-bar-fill mf-bar-up" style="width:${memPct}%"></div></div>
+        </div>
+        <div class="mf-res-item">
+          <div class="mf-res-top"><span class="mf-res-label">5G 模组温度</span><span class="mf-res-val">${t5 > 0 ? t5.toFixed(1) + ' °C' : '—'}</span></div>
+          <div class="mf-bar-track"><div class="mf-bar-fill mf-bar-down" style="width:${t5 > 0 ? tempPct(t5) : 0}%"></div></div>
+        </div>
+        <div class="mf-res-item">
+          <div class="mf-res-top"><span class="mf-res-label">4G 模组温度</span><span class="mf-res-val">${t4 > 0 ? t4.toFixed(1) + ' °C' : '—'}</span></div>
+          <div class="mf-bar-track"><div class="mf-bar-fill mf-bar-down" style="width:${t4 > 0 ? tempPct(t4) : 0}%"></div></div>
+        </div>`;
+      const kvSys = [
+        ['CPE 固件', snap.software_version || '—', true],
+        ['基带版本', snap.modem_sw || '—', true],
+        ['定时重启', snap.timed_reboot_text || '未开启', false],
+        ['网页冲突保护', `被踢自动避让 ${d.yield_minutes || 10} 分钟`, false]
+      ];
+      document.getElementById('kv-sys').innerHTML = kvSys.map(([k, v, m]) =>
+        `<div class="mf-kv-row"><span class="mf-kv-k">${k}</span><span class="mf-kv-v ${m ? 'mf-mono' : ''}">${esc(v)}</span></div>`
+      ).join('');
+
       document.getElementById('rf-mode-badge').textContent = snap.work_mode || snap.rat || '—';
+      const nrLock = fmtBandList(snap.nr_lock_band, true);
+      const lteLock = fmtBandList(snap.lte_lock_band, false);
+      const lockStr = snap.lock_band_enable === '1'
+        ? ([nrLock, lteLock].filter(Boolean).join(' · ') || '已启用')
+        : (snap.lock_band_enable === '0' ? '未锁频（自动）' : '—');
+      const lockCellStr = snap.lock_cell_enable === '1'
+        ? (`已锁 PCI ${snap.lock_cell_pci || '-'}${snap.lock_cell_arfcn ? ' / ' + snap.lock_cell_arfcn : ''}`)
+        : '未锁小区';
       const kvRF = [
         ['CELL ID', snap.cell_id || '—', true],
         ['TAC / PLMN', [snap.tac, snap.plmn].filter(Boolean).join(' / ') || '—', true],
@@ -827,27 +1093,38 @@
         ['RSRQ / RSSI', `${snap.has_rsrq ? Math.round(snap.rsrq) + ' dB' : '—'} / ${snap.has_rssi ? Math.round(snap.rssi) + ' dBm' : '—'}`, true],
         ['发射功率 / QCI', `${fmtTxPower(snap.tx_power)} / ${snap.qci || '—'}`, true],
         ['签约速率 (AMBR)', (snap.dl_ambr || snap.ul_ambr) ? `${fmtAmbr(snap.dl_ambr)} ↓ · ${fmtAmbr(snap.ul_ambr)} ↑` : '—', true],
-        ['5G 芯片温度', snap.temp_5g > 0 ? snap.temp_5g.toFixed(1) + ' °C' : '—', true]
+        ['APN / WAN 状态', [snap.apn, snap.wan_status].filter(Boolean).join(' · ') || '—', true],
+        ['IPv6 前缀', snap.wan_ipv6_prefix || '未分配', true],
+        ['5G / 4G 锁频', lockStr, true],
+        ['锁小区 / 天线', `${lockCellStr} · ${snap.antenna_mode || '内置天线'}`, false]
       ];
       document.getElementById('kv-rf').innerHTML = kvRF.map(([k, v, m]) =>
         `<div class="mf-kv-row"><span class="mf-kv-k">${k}</span><span class="mf-kv-v ${m ? 'mf-mono' : ''}">${esc(v)}</span></div>`
       ).join('');
 
-      const lockStr = snap.lock_band_enable === '1'
-        ? (fmtBandList(snap.nr_lock_band, true) || '已启用')
-        : (snap.lock_band_enable === '0' ? '未锁频（自动）' : '—');
+      // Right Col: Wi-Fi + Traffic + SIM
+      const wifiBands = snap.wifi_bands || [];
+      document.getElementById('wifi-steer-badge').textContent = snap.wifi_band_steer ? '双频合一' : '独立双频';
+      document.getElementById('wifi-list').innerHTML = wifiBands.length ? wifiBands.map(w => `
+        <div class="mf-wifi-item">
+          <div style="min-width:0;">
+            <span class="mf-badge-sm ${w.enabled ? 'info' : 'muted'}" style="margin-right:6px;">${esc(w.band)}</span>
+            <strong class="mf-mono">${esc(w.ssid)}</strong>
+            ${w.bandwidth ? `<span style="color:var(--mf-muted);margin-left:6px;font-size:12px;">${esc(w.bandwidth)}</span>` : ''}
+          </div>
+          <span class="mf-badge-sm ${w.enabled ? 'ok' : 'muted'}">${w.enabled ? '开启' : '关闭'}</span>
+        </div>`).join('') : '<div style="font-size:12px;color:var(--mf-muted);margin-bottom:8px;">暂无 Wi-Fi 状态</div>';
+
       const kvDev = [
         ['出口 IP', snap.public_ip || '—', true],
         ['归属地', snap.public_ip_info || '—', false],
         ['今日 / 本月流量', `${fmtBytes(snap.today_total_bytes)} / ${fmtBytes(snap.month_total_bytes)}`, true],
-        ['实时速率', `${fmtBytes(snap.speed_rx_bytes)}/s ↓ · ${fmtBytes(snap.speed_tx_bytes)}/s ↑`, true],
-        ['5G 锁频配置', lockStr, true],
-        ['固件版本', snap.software_version || '—', true],
-        ['网页冲突保护', `被踢自动避让 ${d.yield_minutes || 10} 分钟`, false]
+        ['实时速率', `${fmtBytes(snap.speed_rx_bytes)}/s ↓ · ${fmtBytes(snap.speed_tx_bytes)}/s ↑`, true]
       ];
       document.getElementById('kv-dev').innerHTML = kvDev.map(([k, v, m]) =>
         `<div class="mf-kv-row"><span class="mf-kv-k">${k}</span><span class="mf-kv-v ${m ? 'mf-mono' : ''}">${esc(v)}</span></div>`
       ).join('');
+      renderSimCard(snap);
 
       const carriers = snap.carriers || [];
       const nbs = snap.neighbours || [];
@@ -978,9 +1255,9 @@
           </div>
           <div class="mf-sms-main">
             <div class="mf-sms-head">
-              <span class="mf-sms-sender">${esc(r.sender || r.phone)}</span>
-              ${r.phone && r.phone !== r.sender ? `<span class="mf-sms-phone">${esc(r.phone)}</span>` : ''}
-              ${pushBadgeHTML(r.pushed, r.push_error)}
+              <span class="mf-sms-sender">${r.is_sent ? '发往 ' + esc(r.phone || r.sender) : esc(r.sender || r.phone)}</span>
+              ${!r.is_sent && r.phone && r.phone !== r.sender ? `<span class="mf-sms-phone">${esc(r.phone)}</span>` : ''}
+              ${r.is_sent ? '<span class="mf-badge-sm info">已发送</span>' : pushBadgeHTML(r.pushed, r.push_error)}
             </div>
             <p class="mf-sms-body">${esc(r.content)}</p>
             <div class="mf-sms-meta">
@@ -1249,6 +1526,62 @@
       } finally {
         btn.disabled = false;
       }
+    }
+
+    function openRebootModal() { document.getElementById('reboot-modal').classList.add('is-open'); }
+    function closeRebootModal() { document.getElementById('reboot-modal').classList.remove('is-open'); }
+
+    async function doReboot() {
+      const btn = document.getElementById('btn-confirm-reboot');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/reboot', { method: 'POST' });
+        const d = await res.json();
+        closeRebootModal();
+        toast(res.ok ? (d.message || '已下发重启指令') : ('重启失败：' + (d.error || '')));
+        if (res.ok) setTimeout(() => loadOverview(), 3000);
+      } catch (e) { toast('请求失败'); }
+      finally { btn.disabled = false; }
+    }
+
+    function openSendSmsModal() {
+      document.getElementById('sms-to-phone').value = '';
+      document.getElementById('sms-to-content').value = '';
+      updateSmsCharCnt();
+      document.getElementById('sendsms-modal').classList.add('is-open');
+    }
+    function closeSendSmsModal() { document.getElementById('sendsms-modal').classList.remove('is-open'); }
+    function fillSmsPreset(phone, text) {
+      document.getElementById('sms-to-phone').value = phone;
+      document.getElementById('sms-to-content').value = text;
+      updateSmsCharCnt();
+    }
+    function updateSmsCharCnt() {
+      const v = document.getElementById('sms-to-content').value || '';
+      document.getElementById('sms-char-cnt').textContent = v.length + ' 字';
+    }
+    async function doSendSms() {
+      const phone = document.getElementById('sms-to-phone').value.trim();
+      const content = document.getElementById('sms-to-content').value.trim();
+      if (!phone || !content) { toast('请填写收件号码和短信内容'); return; }
+      const btn = document.getElementById('btn-confirm-sendsms');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/sms/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, content })
+        });
+        const d = await res.json();
+        if (!res.ok) {
+          toast('发送失败：' + (d.error || '未知错误'));
+        } else {
+          closeSendSmsModal();
+          toast(d.message || '短信已提交发送');
+          setTimeout(() => { loadOverview(); loadSms(); }, 3500);
+        }
+      } catch (e) { toast('发送请求失败'); }
+      finally { btn.disabled = false; }
     }
 
     function openReconnectModal() { document.getElementById('reconnect-modal').classList.add('is-open'); }

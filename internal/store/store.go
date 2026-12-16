@@ -44,6 +44,7 @@ type SMSStats struct {
 	Total       int `json:"total"`
 	OTPCount    int `json:"otp_count"`
 	NoticeCount int `json:"notice_count"`
+	SentCount   int `json:"sent_count"`
 	TodayOTP    int `json:"today_otp"`
 }
 
@@ -169,12 +170,15 @@ func (s *Store) ListSMSPage(filter, q string, page, pageSize int) ([]SMSRecord, 
 	}
 	var conds []string
 	var args []any
-	conds = append(conds, "is_sent = 0")
 	switch filter {
+	case "sent":
+		conds = append(conds, "is_sent = 1")
 	case "otp":
-		conds = append(conds, "otp_code != ''")
+		conds = append(conds, "is_sent = 0", "otp_code != ''")
 	case "notice":
-		conds = append(conds, "otp_code = ''")
+		conds = append(conds, "is_sent = 0", "otp_code = ''")
+	default:
+		conds = append(conds, "is_sent = 0")
 	}
 	q = strings.TrimSpace(q)
 	if q != "" {
@@ -275,6 +279,7 @@ func (s *Store) SMSStats() SMSStats {
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM sms_messages WHERE is_sent = 0`).Scan(&st.Total)
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM sms_messages WHERE is_sent = 0 AND otp_code != ''`).Scan(&st.OTPCount)
 	st.NoticeCount = st.Total - st.OTPCount
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM sms_messages WHERE is_sent = 1`).Scan(&st.SentCount)
 	now := time.Now()
 	todayDash := now.Format("2006-01-02") + "%"
 	todaySlash := now.Format("2006/01/02") + "%"

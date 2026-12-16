@@ -44,6 +44,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/resume", s.handleResume)
 	s.mux.HandleFunc("/api/yield", s.handleYield)
 	s.mux.HandleFunc("/api/reconnect", s.handleReconnect)
+	s.mux.HandleFunc("/api/reboot", s.handleReboot)
+	s.mux.HandleFunc("/api/sms/send", s.handleSendSMS)
 	s.mux.HandleFunc("/api/settings", s.handleSettings)
 	s.mux.HandleFunc("/api/test-push", s.handleTestPush)
 	s.mux.HandleFunc("/api/debug/raw", s.handleDebugRaw)
@@ -177,6 +179,39 @@ func (s *Server) handleReconnect(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "已触发蜂窝重拨，约 10 秒后自动刷新出口 IP"})
 }
 
+
+
+func (s *Server) handleReboot(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	if err := s.poller.RebootCPE(); err != nil {
+		writeJSON(w, 500, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "已下发 CPE 重启指令，预计 60–90 秒后自动恢复连接"})
+}
+
+func (s *Server) handleSendSMS(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	var req struct {
+		Phone   string `json:"phone"`
+		Content string `json:"content"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, 400, map[string]any{"ok": false, "error": "请求格式无效"})
+		return
+	}
+	if err := s.poller.SendSMS(req.Phone, req.Content); err != nil {
+		writeJSON(w, 500, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "短信已提交发送，回复将自动同步至收件箱"})
+}
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
