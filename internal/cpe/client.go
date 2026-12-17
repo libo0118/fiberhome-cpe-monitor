@@ -44,11 +44,11 @@ type CarrierInfo struct {
 }
 
 type NeighbourCell struct {
-	Band   string `json:"band"`
-	ARFCN  string `json:"arfcn"`
-	PCI    string `json:"pci"`
-	RSRP   string `json:"rsrp"`
-	SINR   string `json:"sinr"`
+	Band   string  `json:"band"`
+	ARFCN  string  `json:"arfcn"`
+	PCI    string  `json:"pci"`
+	RSRP   string  `json:"rsrp"`
+	SINR   string  `json:"sinr"`
 	RSRPNo float64 `json:"rsrp_num"`
 	SINRNo float64 `json:"sinr_num"`
 }
@@ -154,27 +154,27 @@ type Snapshot struct {
 	MonthStartDay    int   `json:"month_start_day"`
 
 	// Modem, SIM, WAN IPv6, Antenna, LockCell, TimedReboot
-	ModemModel      string `json:"modem_model"`
-	ModemSW         string `json:"modem_sw"`
-	SIMSlot         string `json:"sim_slot"`
-	IMEI            string `json:"imei"`
-	IMSI            string `json:"imsi"`
-	ICCID           string `json:"iccid"`
-	PhoneNumber     string `json:"phone_number"`
-	APN             string `json:"apn"`
-	AntennaMode     string `json:"antenna_mode"`
-	LockCellEnable  string `json:"lock_cell_enable"`
-	LockCellPCI     string `json:"lock_cell_pci"`
-	LockCellARFCN   string `json:"lock_cell_arfcn"`
-	TimedRebootEn   bool   `json:"timed_reboot_en"`
-	TimedRebootText string `json:"timed_reboot_text"`
-	WANStatus       string `json:"wan_status"`
-	WANIP           string `json:"wan_ip"`
-	WANIPv6         string `json:"wan_ipv6"`
-	WANIPv6Prefix   string `json:"wan_ipv6_prefix"`
-	WANDNS          string `json:"wan_dns"`
-	WANIPv6DNS      string `json:"wan_ipv6_dns"`
-	WiFiBandSteer   bool   `json:"wifi_band_steer"`
+	ModemModel      string         `json:"modem_model"`
+	ModemSW         string         `json:"modem_sw"`
+	SIMSlot         string         `json:"sim_slot"`
+	IMEI            string         `json:"imei"`
+	IMSI            string         `json:"imsi"`
+	ICCID           string         `json:"iccid"`
+	PhoneNumber     string         `json:"phone_number"`
+	APN             string         `json:"apn"`
+	AntennaMode     string         `json:"antenna_mode"`
+	LockCellEnable  string         `json:"lock_cell_enable"`
+	LockCellPCI     string         `json:"lock_cell_pci"`
+	LockCellARFCN   string         `json:"lock_cell_arfcn"`
+	TimedRebootEn   bool           `json:"timed_reboot_en"`
+	TimedRebootText string         `json:"timed_reboot_text"`
+	WANStatus       string         `json:"wan_status"`
+	WANIP           string         `json:"wan_ip"`
+	WANIPv6         string         `json:"wan_ipv6"`
+	WANIPv6Prefix   string         `json:"wan_ipv6_prefix"`
+	WANDNS          string         `json:"wan_dns"`
+	WANIPv6DNS      string         `json:"wan_ipv6_dns"`
+	WiFiBandSteer   bool           `json:"wifi_band_steer"`
 	WiFiBands       []WiFiBandInfo `json:"wifi_bands"`
 
 	// Connected LAN / Wi-Fi Hosts
@@ -207,6 +207,14 @@ type Client struct {
 
 	cachedModel string
 	cachedMAC   string
+
+	cachedExtAt    time.Time
+	cachedExtRaw   map[string]string
+	cachedExtICCID string
+	cachedHostsAt  time.Time
+	cachedHosts    []HostDevice
+	cachedOnline   int
+	cachedOffline  int
 }
 
 func NewClient(baseURL string) (*Client, error) {
@@ -237,6 +245,8 @@ func (c *Client) ResetSession() {
 	c.http.Jar = jar
 	c.loggedIn = false
 	c.helper = ""
+	c.cachedExtAt = time.Time{}
+	c.cachedHostsAt = time.Time{}
 }
 
 func (c *Client) RefreshHelper() error {
@@ -532,6 +542,10 @@ func (c *Client) GetXMLChildNodes(url string, node map[string]string) ([]map[str
 }
 
 func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
+	return c.FetchSnapshotOpts(true)
+}
+
+func (c *Client) FetchSnapshotOpts(forceAll bool) (*Snapshot, map[string]any, error) {
 	if c.cachedModel == "" {
 		_, _, _ = c.GetBasicDeviceInfo()
 	}
@@ -540,29 +554,30 @@ func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
 
 	// Group 1: Device + Temp + SIM + Traffic + LockBand
 	g1, err := c.GetXMLNodes(map[string]string{
-		"ModelName":          "DeviceInfo.ModelName",
-		"SerialNumber":       "DeviceInfo.SerialNumber",
-		"SoftwareVersion":    "DeviceInfo.SoftwareVersion",
-		"HardwareVersion":    "DeviceInfo.HardwareVersion",
-		"CPUUsage":           "DeviceInfo.ProcessStatus.CPUUsage",
-		"MemoryTotal":        "DeviceInfo.MemoryStatus.Total",
-		"MemoryFree":         "DeviceInfo.MemoryStatus.Free",
-		"UpTime":             "DeviceInfo.UpTime",
-		"Modem5GTemperature": "X_FH_MobileNetwork.Temperature.Modem5GTemperature",
-		"Modem4GTemperature": "X_FH_MobileNetwork.Temperature.Modem4GTemperature",
-		"SIMStatus":          "X_FH_MobileNetwork.SIM.1.SIMStatus",
-		"CarrierName":        "X_FH_MobileNetwork.SIM.1.CarrierName",
-		"NetworkMode":        "X_FH_MobileNetwork.SIM.1.NetworkMode",
-		"RegisterStatus":     "X_FH_MobileNetwork.SIM.1.RegisterStatus",
-		"SIMPLMN":            "X_FH_MobileNetwork.SIM.1.plmn",
-		"TodayTotalTxBytes":  "X_FH_MobileNetwork.TrafficStats.TodayTotalTxBytes",
-		"TodayTotalRxBytes":  "X_FH_MobileNetwork.TrafficStats.TodayTotalRxBytes",
-		"TodayTotalBytes":    "X_FH_MobileNetwork.TrafficStats.TodayTotalBytes",
-		"MonthTxBytes":       "X_FH_MobileNetwork.TrafficStats.MonthTxBytes",
-		"MonthRxBytes":       "X_FH_MobileNetwork.TrafficStats.MonthRxBytes",
-		"MonthTotalBytes":    "X_FH_MobileNetwork.TrafficStats.MonthTotalBytes",
-		"SpeedRxBytes":       "X_FH_MobileNetwork.TrafficStats.SpeedRxBytes",
-		"SpeedTxBytes":       "X_FH_MobileNetwork.TrafficStats.SpeedTxBytes",
+		"ModelName":            "DeviceInfo.ModelName",
+		"SerialNumber":         "DeviceInfo.SerialNumber",
+		"SoftwareVersion":      "DeviceInfo.SoftwareVersion",
+		"HardwareVersion":      "DeviceInfo.HardwareVersion",
+		"CPUUsage":             "DeviceInfo.ProcessStatus.CPUUsage",
+		"MemoryTotal":          "DeviceInfo.MemoryStatus.Total",
+		"MemoryFree":           "DeviceInfo.MemoryStatus.Free",
+		"UpTime":               "DeviceInfo.UpTime",
+		"Modem5GTemperature":   "X_FH_MobileNetwork.Temperature.Modem5GTemperature",
+		"Modem4GTemperature":   "X_FH_MobileNetwork.Temperature.Modem4GTemperature",
+		"SIMStatus":            "X_FH_MobileNetwork.SIM.1.SIMStatus",
+		"CarrierName":          "X_FH_MobileNetwork.SIM.1.CarrierName",
+		"NetworkMode":          "X_FH_MobileNetwork.SIM.1.NetworkMode",
+		"RegisterStatus":       "X_FH_MobileNetwork.SIM.1.RegisterStatus",
+		"SIMPLMN":              "X_FH_MobileNetwork.SIM.1.plmn",
+		"ICCID":                "X_FH_MobileNetwork.SIM.1.ICCID",
+		"TodayTotalTxBytes":    "X_FH_MobileNetwork.TrafficStats.TodayTotalTxBytes",
+		"TodayTotalRxBytes":    "X_FH_MobileNetwork.TrafficStats.TodayTotalRxBytes",
+		"TodayTotalBytes":      "X_FH_MobileNetwork.TrafficStats.TodayTotalBytes",
+		"MonthTxBytes":         "X_FH_MobileNetwork.TrafficStats.MonthTxBytes",
+		"MonthRxBytes":         "X_FH_MobileNetwork.TrafficStats.MonthRxBytes",
+		"MonthTotalBytes":      "X_FH_MobileNetwork.TrafficStats.MonthTotalBytes",
+		"SpeedRxBytes":         "X_FH_MobileNetwork.TrafficStats.SpeedRxBytes",
+		"SpeedTxBytes":         "X_FH_MobileNetwork.TrafficStats.SpeedTxBytes",
 		"TodayThresholdSwitch": "X_FH_MobileNetwork.TrafficStats.TodayThresholdSwitch",
 		"TodayThresholdBytes":  "X_FH_MobileNetwork.TrafficStats.TodayThresholdBytes",
 		"TodayExcceed":         "X_FH_MobileNetwork.TrafficStats.TodayExcceed",
@@ -570,14 +585,22 @@ func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
 		"MonthThresholdBytes":  "X_FH_MobileNetwork.TrafficStats.MonthThresholdBytes",
 		"MonthExcceed":         "X_FH_MobileNetwork.TrafficStats.MonthExcceed",
 		"MonthStartDay":        "X_FH_MobileNetwork.TrafficStats.MonthStartDay",
-		"LockBandEnable":     "X_FH_MobileNetwork.NetworkSettings.LockBandEnable",
-		"NRLockBAND":         "X_FH_MobileNetwork.NetworkSettings.NRLockBAND",
-		"LTELockBAND":        "X_FH_MobileNetwork.NetworkSettings.LTELockBAND",
+		"LockBandEnable":       "X_FH_MobileNetwork.NetworkSettings.LockBandEnable",
+		"NRLockBAND":           "X_FH_MobileNetwork.NetworkSettings.NRLockBAND",
+		"LTELockBAND":          "X_FH_MobileNetwork.NetworkSettings.LTELockBAND",
 	})
 	if err != nil {
 		return nil, nil, err
 	}
-	raw["device_sim_traffic"] = g1
+	safeG1 := make(map[string]string, len(g1))
+	for k, v := range g1 {
+		if k == "ICCID" {
+			safeG1[k] = "<masked>"
+		} else {
+			safeG1[k] = v
+		}
+	}
+	raw["device_sim_traffic"] = safeG1
 
 	// Group 2: RadioSignalParameter + Neighbour Cells
 	g2, err := c.GetXMLNodes(map[string]string{
@@ -652,37 +675,38 @@ func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
 	raw["ca"] = g3
 
 	snap := &Snapshot{
-		FetchedAt:       time.Now().Unix(),
-		ModelName:       firstNonEmpty(g1["ModelName"], c.cachedModel, "LG6851F"),
-		HardwareVersion: g1["HardwareVersion"],
-		SoftwareVersion: g1["SoftwareVersion"],
-		SerialNumber:    g1["SerialNumber"],
-		MAC:             c.cachedMAC,
-		UptimeSec:       parseInt64(g1["UpTime"]),
-		CPUUsage:        parseFloat(g1["CPUUsage"]),
-		Temp5G:          parseTemp(g1["Modem5GTemperature"]),
-		Temp4G:          parseTemp(g1["Modem4GTemperature"]),
-		SIMStatus:       g1["SIMStatus"],
-		CarrierName:     mapCarrierName(firstNonEmpty(g1["CarrierName"], g2["SPN"]), firstNonEmpty(g2["PLMN"], g1["SIMPLMN"])),
-		PLMN:            firstNonEmpty(g2["PLMN"], g1["SIMPLMN"]),
-		WorkMode:        firstNonEmpty(g2["WorkMode"], g1["NetworkMode"]),
-		RegisterStatus:  g1["RegisterStatus"],
-		NetworkMode:     g1["NetworkMode"],
-		TAC:             g2["TAC"],
-		DLAMBR:          g2["DL_AMBR"],
-		ULAMBR:          g2["UL_AMBR"],
-		SignalLevel:     g2["Signal_Level"],
-		LockBandEnable:  g1["LockBandEnable"],
-		NRLockBand:      g1["NRLockBAND"],
-		LTELockBand:     g1["LTELockBAND"],
-		TodayRxBytes:    parseInt64(g1["TodayTotalRxBytes"]),
-		TodayTxBytes:    parseInt64(g1["TodayTotalTxBytes"]),
-		TodayTotalBytes: parseInt64(g1["TodayTotalBytes"]),
-		MonthRxBytes:    parseInt64(g1["MonthRxBytes"]),
-		MonthTxBytes:    parseInt64(g1["MonthTxBytes"]),
-		MonthTotalBytes: parseInt64(g1["MonthTotalBytes"]),
-		SpeedRxBytes:    parseInt64(g1["SpeedRxBytes"]),
-		SpeedTxBytes:    parseInt64(g1["SpeedTxBytes"]),
+		FetchedAt:        time.Now().Unix(),
+		ModelName:        firstNonEmpty(g1["ModelName"], c.cachedModel, "LG6851F"),
+		HardwareVersion:  g1["HardwareVersion"],
+		SoftwareVersion:  g1["SoftwareVersion"],
+		SerialNumber:     g1["SerialNumber"],
+		MAC:              c.cachedMAC,
+		UptimeSec:        parseInt64(g1["UpTime"]),
+		CPUUsage:         parseFloat(g1["CPUUsage"]),
+		Temp5G:           parseTemp(g1["Modem5GTemperature"]),
+		Temp4G:           parseTemp(g1["Modem4GTemperature"]),
+		SIMStatus:        g1["SIMStatus"],
+		CarrierName:      mapCarrierName(firstNonEmpty(g1["CarrierName"], g2["SPN"]), firstNonEmpty(g2["PLMN"], g1["SIMPLMN"])),
+		PLMN:             firstNonEmpty(g2["PLMN"], g1["SIMPLMN"]),
+		ICCID:            cleanVal(g1["ICCID"]),
+		WorkMode:         firstNonEmpty(g2["WorkMode"], g1["NetworkMode"]),
+		RegisterStatus:   g1["RegisterStatus"],
+		NetworkMode:      g1["NetworkMode"],
+		TAC:              g2["TAC"],
+		DLAMBR:           g2["DL_AMBR"],
+		ULAMBR:           g2["UL_AMBR"],
+		SignalLevel:      g2["Signal_Level"],
+		LockBandEnable:   g1["LockBandEnable"],
+		NRLockBand:       g1["NRLockBAND"],
+		LTELockBand:      g1["LTELockBAND"],
+		TodayRxBytes:     parseInt64(g1["TodayTotalRxBytes"]),
+		TodayTxBytes:     parseInt64(g1["TodayTotalTxBytes"]),
+		TodayTotalBytes:  parseInt64(g1["TodayTotalBytes"]),
+		MonthRxBytes:     parseInt64(g1["MonthRxBytes"]),
+		MonthTxBytes:     parseInt64(g1["MonthTxBytes"]),
+		MonthTotalBytes:  parseInt64(g1["MonthTotalBytes"]),
+		SpeedRxBytes:     parseInt64(g1["SpeedRxBytes"]),
+		SpeedTxBytes:     parseInt64(g1["SpeedTxBytes"]),
 		TodayLimitEnable: strings.TrimSpace(g1["TodayThresholdSwitch"]) == "1",
 		TodayLimitBytes:  parseBytesInt64(g1["TodayThresholdBytes"]),
 		TodayExceeded:    strings.TrimSpace(g1["TodayExcceed"]) == "1",
@@ -854,42 +878,58 @@ func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
 		}
 	}
 
-	// Group 4: Modem, SIM, WAN IPv6, Wi-Fi, Antenna, LockCell, TimedReboot
-	g4, err4 := c.GetXMLNodes(map[string]string{
-		"ModemModel":      "DeviceInfo.ModemModel",
-		"ModemSW":         "DeviceInfo.MobileModuleSoftwareVersion",
-		"SimSlot":         "X_FH_MobileNetwork.NetworkSettings.X_FH_SIM_Slot",
-		"Antenna":         "X_FH_MobileNetwork.NetworkSettings.AntennaOutterSwitch",
-		"IMEI":            "X_FH_MobileNetwork.SIM.1.IMEI",
-		"IMSI":            "X_FH_MobileNetwork.SIM.1.IMSI",
-		"ICCID":           "X_FH_MobileNetwork.SIM.1.ICCID",
-		"PhoneNumber":     "X_FH_MobileNetwork.SIM.1.PhoneNumber",
-		"APN1":            "X_FH_MobileNetwork.ConfigurationManagement.Management.1.APN",
-		"LockCellEnable":  "X_FH_MobileNetwork.LockCellList.LockEnable",
-		"LockCellNRARFCN": "X_FH_MobileNetwork.LockCellList.NRARFCN",
-		"LockCellNRPCI":   "X_FH_MobileNetwork.LockCellList.PCI",
-		"TimedRebootEn":   "DeviceInfo.TimedReboot.1.enable",
-		"TimedRebootTime": "DeviceInfo.TimedReboot.1.time",
-		"TimedRebootDays": "DeviceInfo.TimedReboot.1.week_of_day",
-		"WifiBandSteer":   "WiFi.WifiBandSteering.Enable",
-		"SSID1":           "WiFi.SSID.1.SSID",
-		"SSID1En":         "WiFi.SSID.1.Enable",
-		"SSID5":           "WiFi.SSID.5.SSID",
-		"SSID5En":         "WiFi.SSID.5.Enable",
-		"Radio1En":        "WiFi.Radio.1.Enable",
-		"Radio1BW":        "WiFi.Radio.1.OperatingChannelBandwidth",
-		"Radio1Ch":        "WiFi.Radio.1.Channel",
-		"Radio2En":        "WiFi.Radio.2.Enable",
-		"Radio2BW":        "WiFi.Radio.2.OperatingChannelBandwidth",
-		"Radio2Ch":        "WiFi.Radio.2.Channel",
-		"WAN1Status":      "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.ConnectionStatus",
-		"WAN1IP":          "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.ExternalIPAddress",
-		"WAN1IPv6":        "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.X_FH_IPv6IPAddress",
-		"WAN1IPv6Prefix":  "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.X_FH_IPv6Prefix",
-		"WAN1DNS":         "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.DNSServers",
-		"WAN1IPv6DNS":     "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.X_FH_IPv6DNSServers",
-	})
-	if err4 == nil {
+	// Group 4: Modem, SIM, WAN IPv6, Wi-Fi, Antenna, LockCell, TimedReboot (cached 3m unless forced or SIM changed)
+	var g4 map[string]string
+	var err4 error
+	needExt := forceAll || len(c.cachedExtRaw) == 0 || time.Since(c.cachedExtAt) >= 3*time.Minute || (snap.ICCID != "" && snap.ICCID != c.cachedExtICCID)
+	if needExt {
+		g4, err4 = c.GetXMLNodes(map[string]string{
+			"ModemModel":      "DeviceInfo.ModemModel",
+			"ModemSW":         "DeviceInfo.MobileModuleSoftwareVersion",
+			"SimSlot":         "X_FH_MobileNetwork.NetworkSettings.X_FH_SIM_Slot",
+			"Antenna":         "X_FH_MobileNetwork.NetworkSettings.AntennaOutterSwitch",
+			"IMEI":            "X_FH_MobileNetwork.SIM.1.IMEI",
+			"IMSI":            "X_FH_MobileNetwork.SIM.1.IMSI",
+			"ICCID":           "X_FH_MobileNetwork.SIM.1.ICCID",
+			"PhoneNumber":     "X_FH_MobileNetwork.SIM.1.PhoneNumber",
+			"APN1":            "X_FH_MobileNetwork.ConfigurationManagement.Management.1.APN",
+			"LockCellEnable":  "X_FH_MobileNetwork.LockCellList.LockEnable",
+			"LockCellNRARFCN": "X_FH_MobileNetwork.LockCellList.NRARFCN",
+			"LockCellNRPCI":   "X_FH_MobileNetwork.LockCellList.PCI",
+			"TimedRebootEn":   "DeviceInfo.TimedReboot.1.enable",
+			"TimedRebootTime": "DeviceInfo.TimedReboot.1.time",
+			"TimedRebootDays": "DeviceInfo.TimedReboot.1.week_of_day",
+			"WifiBandSteer":   "WiFi.WifiBandSteering.Enable",
+			"SSID1":           "WiFi.SSID.1.SSID",
+			"SSID1En":         "WiFi.SSID.1.Enable",
+			"SSID5":           "WiFi.SSID.5.SSID",
+			"SSID5En":         "WiFi.SSID.5.Enable",
+			"Radio1En":        "WiFi.Radio.1.Enable",
+			"Radio1BW":        "WiFi.Radio.1.OperatingChannelBandwidth",
+			"Radio1Ch":        "WiFi.Radio.1.Channel",
+			"Radio2En":        "WiFi.Radio.2.Enable",
+			"Radio2BW":        "WiFi.Radio.2.OperatingChannelBandwidth",
+			"Radio2Ch":        "WiFi.Radio.2.Channel",
+			"WAN1Status":      "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.ConnectionStatus",
+			"WAN1IP":          "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.ExternalIPAddress",
+			"WAN1IPv6":        "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.X_FH_IPv6IPAddress",
+			"WAN1IPv6Prefix":  "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.X_FH_IPv6Prefix",
+			"WAN1DNS":         "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.DNSServers",
+			"WAN1IPv6DNS":     "WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.X_FH_IPv6DNSServers",
+		})
+		if err4 == nil {
+			c.cachedExtRaw = g4
+			c.cachedExtAt = time.Now()
+			if ic := cleanVal(g4["ICCID"]); ic != "" {
+				c.cachedExtICCID = ic
+			} else if snap.ICCID != "" {
+				c.cachedExtICCID = snap.ICCID
+			}
+		}
+	} else {
+		g4 = c.cachedExtRaw
+	}
+	if err4 == nil && len(g4) > 0 {
 		snap.ModemModel = cleanVal(g4["ModemModel"])
 		snap.ModemSW = cleanVal(g4["ModemSW"])
 		snap.SIMSlot = mapSimSlot(g4["SimSlot"])
@@ -947,73 +987,85 @@ func (c *Client) FetchSnapshot() (*Snapshot, map[string]any, error) {
 		raw["extended"] = safeG4
 	}
 
-	// Group 5: Connected LAN & Wi-Fi Hosts (online + offline)
-	hostRows, err5 := c.GetXMLChildNodes("LANDevice.1.Hosts.Host.", map[string]string{
-		"HostName":        "HostName",
-		"DevName":         "DevName",
-		"MACAddress":      "MACAddress",
-		"IPAddress":       "IPAddress",
-		"IPv6Address":     "IPv6Address",
-		"Active":          "Active",
-		"UpSpeed":         "UpSpeed",
-		"DownSpeed":       "DownSpeed",
-		"ConnectionType":  "ConnectionType",
-		"Port":            "Port",
-		"OnlineTime":      "OnlineTime",
-		"Layer2Interface": "Layer2Interface",
-	})
-	if err5 == nil {
-		hosts := make([]HostDevice, 0, len(hostRows))
-		for _, row := range hostRows {
-			mac := strings.ToUpper(cleanVal(row["MACAddress"]))
-			if mac == "" {
-				continue
-			}
-			active := row["Active"] == "1"
-			devName := cleanVal(row["DevName"])
-			hostName := cleanVal(row["HostName"])
-			if strings.EqualFold(hostName, "unknown") {
-				hostName = ""
-			}
-			dispName := firstNonEmpty(devName, hostName, mac)
-			aType, aText := parseHostAccess(row["ConnectionType"], row["Layer2Interface"], row["Port"])
-			hd := HostDevice{
-				Index:      int(parseInt64(row["child_node_idx"])),
-				Name:       dispName,
-				HostName:   hostName,
-				DevName:    devName,
-				MAC:        mac,
-				IP:         cleanVal(row["IPAddress"]),
-				IPv6:       cleanVal(row["IPv6Address"]),
-				Active:     active,
-				AccessType: aType,
-				AccessText: aText,
-				Port:       cleanVal(row["Port"]),
-				UpSpeed:    parseInt64(row["UpSpeed"]),
-				DownSpeed:  parseInt64(row["DownSpeed"]),
-				OnlineSec:  parseInt64(row["OnlineTime"]),
-			}
-			if active {
-				snap.OnlineHosts++
-			} else {
-				snap.OfflineHosts++
-			}
-			hosts = append(hosts, hd)
-		}
-		sort.Slice(hosts, func(i, j int) bool {
-			if hosts[i].Active != hosts[j].Active {
-				return hosts[i].Active
-			}
-			if hosts[i].DownSpeed+hosts[i].UpSpeed != hosts[j].DownSpeed+hosts[j].UpSpeed {
-				return hosts[i].DownSpeed+hosts[i].UpSpeed > hosts[j].DownSpeed+hosts[j].UpSpeed
-			}
-			if hosts[i].OnlineSec != hosts[j].OnlineSec {
-				return hosts[i].OnlineSec > hosts[j].OnlineSec
-			}
-			return hosts[i].Name < hosts[j].Name
+	// Group 5: Connected LAN & Wi-Fi Hosts (cached 60s unless forced)
+	needHosts := forceAll || c.cachedHostsAt.IsZero() || time.Since(c.cachedHostsAt) >= 60*time.Second
+	if !needHosts {
+		snap.Hosts = c.cachedHosts
+		snap.OnlineHosts = c.cachedOnline
+		snap.OfflineHosts = c.cachedOffline
+		raw["hosts_count"] = len(c.cachedHosts)
+	} else {
+		hostRows, err5 := c.GetXMLChildNodes("LANDevice.1.Hosts.Host.", map[string]string{
+			"HostName":        "HostName",
+			"DevName":         "DevName",
+			"MACAddress":      "MACAddress",
+			"IPAddress":       "IPAddress",
+			"IPv6Address":     "IPv6Address",
+			"Active":          "Active",
+			"UpSpeed":         "UpSpeed",
+			"DownSpeed":       "DownSpeed",
+			"ConnectionType":  "ConnectionType",
+			"Port":            "Port",
+			"OnlineTime":      "OnlineTime",
+			"Layer2Interface": "Layer2Interface",
 		})
-		snap.Hosts = hosts
-		raw["hosts_count"] = len(hosts)
+		if err5 == nil {
+			hosts := make([]HostDevice, 0, len(hostRows))
+			for _, row := range hostRows {
+				mac := strings.ToUpper(cleanVal(row["MACAddress"]))
+				if mac == "" {
+					continue
+				}
+				active := row["Active"] == "1"
+				devName := cleanVal(row["DevName"])
+				hostName := cleanVal(row["HostName"])
+				if strings.EqualFold(hostName, "unknown") {
+					hostName = ""
+				}
+				dispName := firstNonEmpty(devName, hostName, mac)
+				aType, aText := parseHostAccess(row["ConnectionType"], row["Layer2Interface"], row["Port"])
+				hd := HostDevice{
+					Index:      int(parseInt64(row["child_node_idx"])),
+					Name:       dispName,
+					HostName:   hostName,
+					DevName:    devName,
+					MAC:        mac,
+					IP:         cleanVal(row["IPAddress"]),
+					IPv6:       cleanVal(row["IPv6Address"]),
+					Active:     active,
+					AccessType: aType,
+					AccessText: aText,
+					Port:       cleanVal(row["Port"]),
+					UpSpeed:    parseInt64(row["UpSpeed"]),
+					DownSpeed:  parseInt64(row["DownSpeed"]),
+					OnlineSec:  parseInt64(row["OnlineTime"]),
+				}
+				if active {
+					snap.OnlineHosts++
+				} else {
+					snap.OfflineHosts++
+				}
+				hosts = append(hosts, hd)
+			}
+			sort.Slice(hosts, func(i, j int) bool {
+				if hosts[i].Active != hosts[j].Active {
+					return hosts[i].Active
+				}
+				if hosts[i].DownSpeed+hosts[i].UpSpeed != hosts[j].DownSpeed+hosts[j].UpSpeed {
+					return hosts[i].DownSpeed+hosts[i].UpSpeed > hosts[j].DownSpeed+hosts[j].UpSpeed
+				}
+				if hosts[i].OnlineSec != hosts[j].OnlineSec {
+					return hosts[i].OnlineSec > hosts[j].OnlineSec
+				}
+				return hosts[i].Name < hosts[j].Name
+			})
+			snap.Hosts = hosts
+			c.cachedHosts = hosts
+			c.cachedOnline = snap.OnlineHosts
+			c.cachedOffline = snap.OfflineHosts
+			c.cachedHostsAt = time.Now()
+			raw["hosts_count"] = len(hosts)
+		}
 	}
 
 	return snap, raw, nil

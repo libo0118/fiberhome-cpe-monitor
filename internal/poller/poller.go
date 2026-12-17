@@ -20,12 +20,12 @@ import (
 )
 
 type Config struct {
-	CPEHost       string
-	CPEUsername   string
-	CPEPassword   string
-	PushPlusToken string
-	SMSInterval   time.Duration
-	RFInterval    time.Duration
+	CPEHost          string
+	CPEUsername      string
+	CPEPassword      string
+	PushPlusToken    string
+	SMSInterval      time.Duration
+	RFInterval       time.Duration
 	YieldDuration    time.Duration
 	MarkSMSRead      bool
 	AllowWebSettings bool
@@ -60,49 +60,49 @@ type SettingsUpdate struct {
 }
 
 type StatusView struct {
-	State          string          `json:"state"` // watching | yielding | unconfigured | connecting | error
-	LastError      string          `json:"last_error"`
-	YieldUntil     int64           `json:"yield_until"`
-	YieldRemainSec int64           `json:"yield_remain_sec"`
-	LastSyncAt     int64           `json:"last_sync_at"`
-	SMSIntervalSec int             `json:"sms_interval_sec"`
-	YieldMinutes   int             `json:"yield_minutes"`
-	PushConfigured   bool            `json:"push_configured"`
-	PushMode         string          `json:"push_mode"`
-	AllowWebSettings bool            `json:"allow_web_settings"`
-	CPEHost          string          `json:"cpe_host"`
-	Snapshot       *cpe.Snapshot        `json:"snapshot"`
-	SMSStats       store.SMSStats       `json:"sms_stats"`
-	LatestOTP      *store.SMSRecord     `json:"latest_otp"`
-	ActiveSIM      *store.SIMProfileView `json:"active_sim"`
-	SIMProfiles    []store.SIMProfileView `json:"sim_profiles"`
-	TrafficSMSHint    *cpe.TrafficSMSHint  `json:"traffic_sms_hint"`
-	AutoAdaptCPELimit bool                 `json:"auto_adapt_cpe_limit"`
+	State             string                 `json:"state"` // watching | yielding | unconfigured | connecting | error
+	LastError         string                 `json:"last_error"`
+	YieldUntil        int64                  `json:"yield_until"`
+	YieldRemainSec    int64                  `json:"yield_remain_sec"`
+	LastSyncAt        int64                  `json:"last_sync_at"`
+	SMSIntervalSec    int                    `json:"sms_interval_sec"`
+	YieldMinutes      int                    `json:"yield_minutes"`
+	PushConfigured    bool                   `json:"push_configured"`
+	PushMode          string                 `json:"push_mode"`
+	AllowWebSettings  bool                   `json:"allow_web_settings"`
+	CPEHost           string                 `json:"cpe_host"`
+	Snapshot          *cpe.Snapshot          `json:"snapshot"`
+	SMSStats          store.SMSStats         `json:"sms_stats"`
+	LatestOTP         *store.SMSRecord       `json:"latest_otp"`
+	ActiveSIM         *store.SIMProfileView  `json:"active_sim"`
+	SIMProfiles       []store.SIMProfileView `json:"sim_profiles"`
+	TrafficSMSHint    *cpe.TrafficSMSHint    `json:"traffic_sms_hint"`
+	AutoAdaptCPELimit bool                   `json:"auto_adapt_cpe_limit"`
 }
 
 type TrafficProfileUpdateReq struct {
-	ProfileID       string   `json:"profile_id"`
-	Alias           *string  `json:"alias"`
-	MonthlyQuotaGB  *float64 `json:"monthly_quota_gb"`
-	ReserveGB       *float64 `json:"reserve_gb"`
-	MonthStartDay   *int     `json:"month_start_day"`
-	CalibrateMode   string   `json:"calibrate_mode"` // "" | "none" | "used" | "remain"
-	CalibrateValue  *float64 `json:"calibrate_value"`
-	CalibrateUnit   string   `json:"calibrate_unit"` // "GB" | "MB"
-	CalibratedNote  string   `json:"calibrated_note"`
-	SyncUsedToCPE   bool     `json:"sync_used_to_cpe"`
-	SyncLimitToCPE  bool     `json:"sync_limit_to_cpe"`
-	DeductReserve   *bool    `json:"deduct_reserve"`
+	ProfileID         string   `json:"profile_id"`
+	Alias             *string  `json:"alias"`
+	MonthlyQuotaGB    *float64 `json:"monthly_quota_gb"`
+	ReserveGB         *float64 `json:"reserve_gb"`
+	MonthStartDay     *int     `json:"month_start_day"`
+	CalibrateMode     string   `json:"calibrate_mode"` // "" | "none" | "used" | "remain"
+	CalibrateValue    *float64 `json:"calibrate_value"`
+	CalibrateUnit     string   `json:"calibrate_unit"` // "GB" | "MB"
+	CalibratedNote    string   `json:"calibrated_note"`
+	SyncUsedToCPE     bool     `json:"sync_used_to_cpe"`
+	SyncLimitToCPE    bool     `json:"sync_limit_to_cpe"`
+	DeductReserve     *bool    `json:"deduct_reserve"`
 	SyncStartDayCPE   bool     `json:"sync_start_day_cpe"`
 	SaveFlash         bool     `json:"save_flash"`
 	AutoAdaptCPELimit *bool    `json:"auto_adapt_cpe_limit"`
 }
 
 type CPETrafficLimitsReq struct {
-	MonthStartDay    *int     `json:"month_start_day"`
-	MonthLimitEnable *bool    `json:"month_limit_enable"`
-	MonthLimitGB     *float64 `json:"month_limit_gb"`
-	TodayLimitEnable *bool    `json:"today_limit_enable"`
+	MonthStartDay     *int     `json:"month_start_day"`
+	MonthLimitEnable  *bool    `json:"month_limit_enable"`
+	MonthLimitGB      *float64 `json:"month_limit_gb"`
+	TodayLimitEnable  *bool    `json:"today_limit_enable"`
 	TodayLimitMB      *float64 `json:"today_limit_mb"`
 	SaveFlash         bool     `json:"save_flash"`
 	AutoAdaptCPELimit *bool    `json:"auto_adapt_cpe_limit"`
@@ -331,22 +331,22 @@ func (p *Poller) Status() StatusView {
 	}
 	trafficHint := p.findLatestTrafficSMSHint(activeSIM, snapCopy)
 	return StatusView{
-		State:          p.state,
-		LastError:      p.lastError,
-		YieldUntil:     unixOrZero(p.yieldUntil),
-		YieldRemainSec: remain,
-		LastSyncAt:     unixOrZero(p.lastSyncAt),
-		SMSIntervalSec: int(p.cfg.SMSInterval.Seconds()),
-		YieldMinutes:   int(p.cfg.YieldDuration.Minutes()),
-		PushConfigured:   p.push.Enabled(),
-		PushMode:         normalizePushMode(p.cfg.PushMode),
-		AllowWebSettings: p.cfg.AllowWebSettings,
-		CPEHost:          p.cfg.CPEHost,
-		Snapshot:       snapCopy,
-		SMSStats:       p.store.SMSStats(),
-		LatestOTP:      latestOTP,
-		ActiveSIM:      activeSIM,
-		SIMProfiles:    profiles,
+		State:             p.state,
+		LastError:         p.lastError,
+		YieldUntil:        unixOrZero(p.yieldUntil),
+		YieldRemainSec:    remain,
+		LastSyncAt:        unixOrZero(p.lastSyncAt),
+		SMSIntervalSec:    int(p.cfg.SMSInterval.Seconds()),
+		YieldMinutes:      int(p.cfg.YieldDuration.Minutes()),
+		PushConfigured:    p.push.Enabled(),
+		PushMode:          normalizePushMode(p.cfg.PushMode),
+		AllowWebSettings:  p.cfg.AllowWebSettings,
+		CPEHost:           p.cfg.CPEHost,
+		Snapshot:          snapCopy,
+		SMSStats:          p.store.SMSStats(),
+		LatestOTP:         latestOTP,
+		ActiveSIM:         activeSIM,
+		SIMProfiles:       profiles,
 		TrafficSMSHint:    trafficHint,
 		AutoAdaptCPELimit: p.store.GetMeta("cfg_auto_adapt_cpe_limit") == "1",
 	}
@@ -423,8 +423,8 @@ func (p *Poller) tick(forceFull bool) {
 		return
 	}
 
-	// 1) Lightweight SMS flag check every tick, plus periodic full SMS sync every 30s
-	needSMSList := forceFull || now.Sub(lastSMS) >= 30*time.Second
+	// 1) Lightweight SMS flag check every tick; full SMS list only on flag/force or 5m fallback
+	needSMSList := forceFull || lastSMS.IsZero() || now.Sub(lastSMS) >= 5*time.Minute
 	if !needSMSList {
 		hasNew, err := p.client.CheckNewSMSFlag()
 		if err != nil {
@@ -447,7 +447,7 @@ func (p *Poller) tick(forceFull bool) {
 
 	// 2) Full RF + CA + Device + Traffic snapshot every RFInterval (default 30s)
 	if forceFull || now.Sub(lastRF) >= cfg.RFInterval {
-		snap, raw, err := p.client.FetchSnapshot()
+		snap, raw, err := p.client.FetchSnapshotOpts(forceFull)
 		if err != nil {
 			p.handleAuthErr(err)
 			return
@@ -683,7 +683,9 @@ func (p *Poller) refreshPublicIP() {
 }
 
 func unixOrZero(t time.Time) int64 {
-	if t.IsZero() { return 0 }
+	if t.IsZero() {
+		return 0
+	}
 	return t.Unix()
 }
 
@@ -894,7 +896,6 @@ func (p *Poller) RebootCPE() error {
 	p.stateMu.Unlock()
 	return nil
 }
-
 
 func (p *Poller) findLatestTrafficSMSHint(activeSIM *store.SIMProfileView, snap *cpe.Snapshot) *cpe.TrafficSMSHint {
 	recs, err := p.store.ListRecentInboxSMS(40)
@@ -1213,7 +1214,6 @@ func (p *Poller) DeleteSIMProfile(profileID string) error {
 	}
 	return p.store.DeleteSIMProfile(profileID, activeICCID)
 }
-
 
 // ComputeAdaptedCPELimitBytes computes the CPE hardware monthly threshold by adding the current SIM's
 // usable remaining bytes on top of the CPE's raw MonthTotalBytes, floored to whole GB (>= 1 GB).
