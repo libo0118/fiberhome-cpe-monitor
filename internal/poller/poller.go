@@ -114,7 +114,11 @@ type Poller struct {
 	store  *store.Store
 	push   *notify.PushPlus
 
-	cpeMu sync.Mutex
+	cpeMu         sync.Mutex
+	lastHeartbeat time.Time
+	lastRelogin   time.Time
+
+	reloginCooldown time.Duration
 
 	stateMu      sync.RWMutex
 	state        string
@@ -148,13 +152,14 @@ func New(cfg Config, client *cpe.Client, st *store.Store, push *notify.PushPlus)
 		initState = "unconfigured"
 	}
 	return &Poller{
-		cfg:      cfg,
-		client:   client,
-		store:    st,
-		push:     push,
-		state:    initState,
-		rawDebug: make(map[string]any),
-		wakeCh:   make(chan struct{}, 1),
+		cfg:             cfg,
+		client:          client,
+		store:           st,
+		push:            push,
+		reloginCooldown: 30 * time.Second,
+		state:           initState,
+		rawDebug:        make(map[string]any),
+		wakeCh:          make(chan struct{}, 1),
 	}
 }
 
@@ -228,6 +233,8 @@ func (p *Poller) YieldNow(d time.Duration) {
 	}
 	p.cpeMu.Lock()
 	p.client.Logout()
+	p.lastHeartbeat = time.Time{}
+	p.lastRelogin = time.Time{}
 	p.cpeMu.Unlock()
 
 	p.stateMu.Lock()
@@ -252,12 +259,10 @@ func (p *Poller) ReconnectCellular() error {
 	p.cpeMu.Lock()
 	defer p.cpeMu.Unlock()
 
-	if err := p.ensureLoginLocked(); err != nil {
-		p.handleAuthErr(err)
-		return err
-	}
 	log.Printf("[poller] triggering cellular reconnect via airplane mode toggle...")
-	if err := p.client.ReconnectCellular(); err != nil {
+	if err := p.callWithAuthRetryLocked(func() error {
+		return p.client.ReconnectCellular()
+	}); err != nil {
 		p.handleAuthErr(err)
 		return err
 	}
@@ -423,10 +428,16 @@ func (p *Poller) tick(forceFull bool) {
 		return
 	}
 
-	// 1) Lightweight SMS flag check every tick; full SMS list only on flag/force or 5m fallback
-	needSMSList := forceFull || lastSMS.IsZero() || now.Sub(lastSMS) >= 5*time.Minute
+	// 1) Lightweight SMS flag check every tick; full SMS list on flag/force or 3m fallback
+	// (3m stays safely below FiberHome LG6851F's 5m idle session timeout while keeping CPE CPU low).
+	needSMSList := forceFull || lastSMS.IsZero() || now.Sub(lastSMS) >= 3*time.Minute
 	if !needSMSList {
-		hasNew, err := p.client.CheckNewSMSFlag()
+		var hasNew bool
+		err := p.callWithAuthRetryLocked(func() error {
+			var cerr error
+			hasNew, cerr = p.client.CheckNewSMSFlag()
+			return cerr
+		})
 		if err != nil {
 			p.handleAuthErr(err)
 			return
@@ -436,7 +447,9 @@ func (p *Poller) tick(forceFull bool) {
 		}
 	}
 	if needSMSList {
-		if err := p.syncSMSLocked(); err != nil {
+		if err := p.callWithAuthRetryLocked(func() error {
+			return p.syncSMSLocked()
+		}); err != nil {
 			p.handleAuthErr(err)
 			return
 		}
@@ -447,7 +460,13 @@ func (p *Poller) tick(forceFull bool) {
 
 	// 2) Full RF + CA + Device + Traffic snapshot every RFInterval (default 30s)
 	if forceFull || now.Sub(lastRF) >= cfg.RFInterval {
-		snap, raw, err := p.client.FetchSnapshotOpts(forceFull)
+		var snap *cpe.Snapshot
+		var raw map[string]any
+		err := p.callWithAuthRetryLocked(func() error {
+			var ferr error
+			snap, raw, ferr = p.client.FetchSnapshotOpts(forceFull)
+			return ferr
+		})
 		if err != nil {
 			p.handleAuthErr(err)
 			return
@@ -523,6 +542,12 @@ func (p *Poller) tick(forceFull bool) {
 		p.lastError = ""
 		p.stateMu.Unlock()
 	}
+
+	// 3) Lightweight periodic heartbeat keepalive every 60s while logged in
+	if p.client.IsLoggedInFlag() && (p.lastHeartbeat.IsZero() || time.Since(p.lastHeartbeat) >= 60*time.Second) {
+		_ = p.client.Heartbeat()
+		p.lastHeartbeat = time.Now()
+	}
 }
 
 func (p *Poller) ensureLoginLocked() error {
@@ -535,8 +560,43 @@ func (p *Poller) ensureLoginLocked() error {
 	if err := p.client.Login(u, pw); err != nil {
 		return err
 	}
+	p.lastHeartbeat = time.Now()
 	log.Printf("[poller] logged in to FiberHome CPE %s", h)
 	return nil
+}
+
+// callWithAuthRetryLocked executes fn once; if the CPE reports ErrAuthExpired
+// (e.g. idle session timeout or CPE reboot), it safely attempts ONE silent Login().
+// On FiberHome LG6851F, DO_WEB_LOGIN rejects a second session with result=1
+// (ErrOtherLoggedIn) without kicking an active browser user, so:
+//   - Login() == nil              -> nobody is logged into 192.168.8.1; retry fn once silently
+//   - Login() == ErrOtherLoggedIn -> another web user is active; propagate to trigger yield
+//   - Cooldown active / retry still expired -> do not loop; propagate ErrAuthExpired
+func (p *Poller) callWithAuthRetryLocked(fn func() error) error {
+	if err := p.ensureLoginLocked(); err != nil {
+		return err
+	}
+	err := fn()
+	if !errors.Is(err, cpe.ErrAuthExpired) {
+		return err
+	}
+	cooldown := p.reloginCooldown
+	if cooldown <= 0 {
+		cooldown = 30 * time.Second
+	}
+	if !p.lastRelogin.IsZero() && time.Since(p.lastRelogin) < cooldown {
+		return err
+	}
+	p.lastRelogin = time.Now()
+	p.stateMu.RLock()
+	u, pw, h := p.cfg.CPEUsername, p.cfg.CPEPassword, p.cfg.CPEHost
+	p.stateMu.RUnlock()
+	if lerr := p.client.Login(u, pw); lerr != nil {
+		return lerr
+	}
+	p.lastHeartbeat = time.Now()
+	log.Printf("[poller] CPE session expired with no other web user active; silently re-logged in to %s", h)
+	return fn()
 }
 
 func (p *Poller) syncSMSLocked() error {
@@ -619,13 +679,22 @@ func (p *Poller) syncSMSLocked() error {
 }
 
 func (p *Poller) handleAuthErr(err error) {
-	if errors.Is(err, cpe.ErrOtherLoggedIn) || errors.Is(err, cpe.ErrAuthExpired) {
+	if errors.Is(err, cpe.ErrOtherLoggedIn) {
 		p.stateMu.Lock()
 		p.yieldUntil = time.Now().Add(p.cfg.YieldDuration)
 		p.state = "yielding"
 		p.lastError = "检测到其他终端登录了 CPE 后台，已自动避让以免冲突"
 		p.stateMu.Unlock()
 		log.Printf("[poller] %v -> yielding for %v", err, p.cfg.YieldDuration)
+		return
+	}
+	if errors.Is(err, cpe.ErrAuthExpired) {
+		p.stateMu.Lock()
+		p.yieldUntil = time.Now().Add(p.cfg.YieldDuration)
+		p.state = "yielding"
+		p.lastError = "CPE 会话连续失效，已自动避让以免冲突"
+		p.stateMu.Unlock()
+		log.Printf("[poller] session expired repeatedly (%v) -> yielding for %v", err, p.cfg.YieldDuration)
 		return
 	}
 	if errors.Is(err, cpe.ErrBadCreds) || errors.Is(err, cpe.ErrRateLimited) {
@@ -798,6 +867,8 @@ func (p *Poller) UpdateSettings(u SettingsUpdate) error {
 		} else {
 			p.client.ResetSession()
 		}
+		p.lastHeartbeat = time.Time{}
+		p.lastRelogin = time.Time{}
 		p.cpeMu.Unlock()
 	}
 
@@ -847,12 +918,10 @@ func (p *Poller) SendSMS(phone, content string) error {
 	p.cpeMu.Lock()
 	defer p.cpeMu.Unlock()
 
-	if err := p.ensureLoginLocked(); err != nil {
-		p.handleAuthErr(err)
-		return err
-	}
 	log.Printf("[poller] sending SMS to %s (len=%d)", phone, len(content))
-	if err := p.client.SendSMS(phone, content); err != nil {
+	if err := p.callWithAuthRetryLocked(func() error {
+		return p.client.SendSMS(phone, content)
+	}); err != nil {
 		p.handleAuthErr(err)
 		return err
 	}
@@ -879,12 +948,10 @@ func (p *Poller) RebootCPE() error {
 	p.cpeMu.Lock()
 	defer p.cpeMu.Unlock()
 
-	if err := p.ensureLoginLocked(); err != nil {
-		p.handleAuthErr(err)
-		return err
-	}
 	log.Printf("[poller] rebooting CPE via do_cmd_web REBOOT_WEB...")
-	if err := p.client.RebootCPE(); err != nil {
+	if err := p.callWithAuthRetryLocked(func() error {
+		return p.client.RebootCPE()
+	}); err != nil {
 		p.handleAuthErr(err)
 		return err
 	}
@@ -1059,8 +1126,11 @@ func (p *Poller) UpdateSIMTrafficProfile(req TrafficProfileUpdateReq) (*store.SI
 		}
 		effCPETotal := cpeMonthTotal
 		if req.SyncUsedToCPE {
-			if err := p.client.CalibrateMonthTraffic(finalUsed); err != nil {
+			if err := p.callWithAuthRetryLocked(func() error {
+				return p.client.CalibrateMonthTraffic(finalUsed)
+			}); err != nil {
 				p.cpeMu.Unlock()
+				p.handleAuthErr(err)
 				return nil, err
 			}
 			anchor := finalUsed
@@ -1106,14 +1176,20 @@ func (p *Poller) UpdateSIMTrafficProfile(req TrafficProfileUpdateReq) (*store.SI
 			cpeMonthBytes = &limBytes
 		}
 		if cpeStartDay != nil || cpeMonthEn != nil || cpeMonthBytes != nil {
-			if err := p.client.SetTrafficLimits(cpeStartDay, cpeMonthEn, cpeMonthBytes, nil, nil); err != nil {
+			if err := p.callWithAuthRetryLocked(func() error {
+				return p.client.SetTrafficLimits(cpeStartDay, cpeMonthEn, cpeMonthBytes, nil, nil)
+			}); err != nil {
 				p.cpeMu.Unlock()
+				p.handleAuthErr(err)
 				return nil, err
 			}
 		}
 		if req.SaveFlash {
-			if err := p.client.SaveTrafficToFlash(); err != nil {
+			if err := p.callWithAuthRetryLocked(func() error {
+				return p.client.SaveTrafficToFlash()
+			}); err != nil {
 				p.cpeMu.Unlock()
+				p.handleAuthErr(err)
 				return nil, err
 			}
 		}
@@ -1175,11 +1251,17 @@ func (p *Poller) UpdateCPETrafficLimits(req CPETrafficLimitsReq) error {
 		p.handleAuthErr(err)
 		return err
 	}
-	if err := p.client.SetTrafficLimits(req.MonthStartDay, req.MonthLimitEnable, monthBytes, req.TodayLimitEnable, todayBytes); err != nil {
+	if err := p.callWithAuthRetryLocked(func() error {
+		return p.client.SetTrafficLimits(req.MonthStartDay, req.MonthLimitEnable, monthBytes, req.TodayLimitEnable, todayBytes)
+	}); err != nil {
+		p.handleAuthErr(err)
 		return err
 	}
 	if req.SaveFlash {
-		if err := p.client.SaveTrafficToFlash(); err != nil {
+		if err := p.callWithAuthRetryLocked(func() error {
+			return p.client.SaveTrafficToFlash()
+		}); err != nil {
+			p.handleAuthErr(err)
 			return err
 		}
 	}

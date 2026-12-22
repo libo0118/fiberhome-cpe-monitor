@@ -49,6 +49,15 @@ func NewCrypto() (*Crypto, error) {
 	return &Crypto{priv: pk}, nil
 }
 
+// EncryptHelper encrypts a 5-char AES key helper with the embedded RSA public key (for tests).
+func (c *Crypto) EncryptHelper(helper string) (string, error) {
+	ct, err := rsa.EncryptPKCS1v15(rand.Reader, &c.priv.PublicKey, []byte(helper))
+	if err != nil {
+		return "", fmt.Errorf("rsa encrypt helper: %w", err)
+	}
+	return "6zl0qn" + base64.StdEncoding.EncodeToString(ct), nil
+}
+
 // DecryptHelper decrypts the dynamic 5-char AES key helper from is_encrypt.
 func (c *Crypto) DecryptHelper(rawData string) (string, error) {
 	rawData = strings.TrimSpace(rawData)
