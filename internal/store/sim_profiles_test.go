@@ -78,3 +78,42 @@ func TestSIMProfileSwapAndReserve(t *testing.T) {
 		t.Fatalf("cycle rollover failed: %+v", vReset)
 	}
 }
+
+func TestSIMProfilePhoneFallback(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	t0 := time.Date(2026, 12, 22, 15, 0, 0, 0, time.Local)
+	iccid := "89860000000000005163"
+	v, _, err := st.SyncActiveSIM(t0, iccid, "中国移动", "46000", 0, 0, 1)
+	if err != nil || v.PhoneNumber != "" {
+		t.Fatalf("expected empty initial phone: v=%+v err=%v", v, err)
+	}
+
+	if err := st.RememberSIMPhoneIfEmpty(iccid, "+8613800138000"); err != nil {
+		t.Fatalf("RememberSIMPhoneIfEmpty: %v", err)
+	}
+	p, err := st.GetSIMProfileByICCID(iccid)
+	if err != nil || p.PhoneNumber != "+8613800138000" {
+		t.Fatalf("got phone %q, want +8613800138000 (err=%v)", p.PhoneNumber, err)
+	}
+
+	manual := "13900139000"
+	v2, err := st.UpdateSIMProfile(t0, iccid, SIMProfileUpdate{
+		ProfileID:   v.ProfileID,
+		PhoneNumber: &manual,
+	})
+	if err != nil || v2.PhoneNumber != "13900139000" {
+		t.Fatalf("manual update failed: v2=%+v err=%v", v2, err)
+	}
+	if err := st.RememberSIMPhoneIfEmpty(iccid, "+8613800138000"); err != nil {
+		t.Fatalf("RememberSIMPhoneIfEmpty second call: %v", err)
+	}
+	p2, _ := st.GetSIMProfileByICCID(iccid)
+	if p2.PhoneNumber != "13900139000" {
+		t.Fatalf("manual phone overwritten: got %q, want 13900139000", p2.PhoneNumber)
+	}
+}

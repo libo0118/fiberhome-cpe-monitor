@@ -83,6 +83,7 @@ type StatusView struct {
 type TrafficProfileUpdateReq struct {
 	ProfileID         string   `json:"profile_id"`
 	Alias             *string  `json:"alias"`
+	PhoneNumber       *string  `json:"phone_number"`
 	MonthlyQuotaGB    *float64 `json:"monthly_quota_gb"`
 	ReserveGB         *float64 `json:"reserve_gb"`
 	MonthStartDay     *int     `json:"month_start_day"`
@@ -334,6 +335,9 @@ func (p *Poller) Status() StatusView {
 			break
 		}
 	}
+	if strings.TrimSpace(snapCopy.PhoneNumber) == "" && activeSIM != nil && strings.TrimSpace(activeSIM.PhoneNumber) != "" {
+		snapCopy.PhoneNumber = strings.TrimSpace(activeSIM.PhoneNumber)
+	}
 	trafficHint := p.findLatestTrafficSMSHint(activeSIM, snapCopy)
 	return StatusView{
 		State:             p.state,
@@ -475,6 +479,14 @@ func (p *Poller) tick(forceFull bool) {
 		snap.PublicIP = p.publicIP
 		snap.PublicIPInfo = p.publicIPInfo
 		p.snapshot = snap
+		if p.rawDebug != nil {
+			if v, ok := p.rawDebug["sms_count"]; ok {
+				raw["sms_count"] = v
+			}
+			if v, ok := p.rawDebug["sms_raw_sample"]; ok {
+				raw["sms_raw_sample"] = v
+			}
+		}
 		p.rawDebug = raw
 		p.lastRFSync = time.Now()
 		p.lastSyncAt = time.Now()
@@ -484,6 +496,9 @@ func (p *Poller) tick(forceFull bool) {
 
 		if strings.TrimSpace(snap.ICCID) != "" {
 			prof, swapped, serr := p.store.SyncActiveSIM(time.Now(), snap.ICCID, snap.CarrierName, snap.PLMN, snap.MonthTotalBytes, snap.MonthLimitBytes, snap.MonthStartDay)
+			if strings.TrimSpace(snap.PhoneNumber) != "" {
+				_ = p.store.RememberSIMPhoneIfEmpty(snap.ICCID, snap.PhoneNumber)
+			}
 			if serr != nil {
 				log.Printf("[poller] sync sim profile error: %v", serr)
 			} else if prof != nil {
@@ -1036,6 +1051,7 @@ func (p *Poller) UpdateSIMTrafficProfile(req TrafficProfileUpdateReq) (*store.SI
 	u := store.SIMProfileUpdate{
 		ProfileID:      targetProf.ProfileID,
 		Alias:          req.Alias,
+		PhoneNumber:    req.PhoneNumber,
 		MonthStartDay:  req.MonthStartDay,
 		CalibratedNote: req.CalibratedNote,
 	}

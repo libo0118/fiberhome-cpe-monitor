@@ -16,6 +16,7 @@ type SIMProfile struct {
 	ICCID             string
 	ProfileID         string
 	Alias             string
+	PhoneNumber       string
 	CarrierName       string
 	PLMN              string
 	MonthlyQuotaBytes int64
@@ -37,6 +38,7 @@ type SIMProfileView struct {
 	ICCIDTail         string  `json:"iccid_tail"`
 	IsActive          bool    `json:"is_active"`
 	Alias             string  `json:"alias"`
+	PhoneNumber       string  `json:"phone_number"`
 	CarrierName       string  `json:"carrier_name"`
 	PLMN              string  `json:"plmn"`
 	MonthlyQuotaBytes int64   `json:"monthly_quota_bytes"`
@@ -63,6 +65,7 @@ type SIMProfileView struct {
 type SIMProfileUpdate struct {
 	ProfileID         string
 	Alias             *string
+	PhoneNumber       *string
 	MonthlyQuotaBytes *int64
 	ReserveBytes      *int64
 	MonthStartDay     *int
@@ -171,6 +174,7 @@ func (p *SIMProfile) ToView(now time.Time, activeICCID string) SIMProfileView {
 		ICCIDTail:         tail,
 		IsActive:          activeICCID != "" && p.ICCID == activeICCID,
 		Alias:             alias,
+		PhoneNumber:       strings.TrimSpace(p.PhoneNumber),
 		CarrierName:       p.CarrierName,
 		PLMN:              p.PLMN,
 		MonthlyQuotaBytes: p.MonthlyQuotaBytes,
@@ -198,7 +202,7 @@ func (p *SIMProfile) ToView(now time.Time, activeICCID string) SIMProfileView {
 func scanSIMProfile(row interface{ Scan(dest ...any) error }) (*SIMProfile, error) {
 	var p SIMProfile
 	err := row.Scan(
-		&p.ICCID, &p.ProfileID, &p.Alias, &p.CarrierName, &p.PLMN,
+		&p.ICCID, &p.ProfileID, &p.Alias, &p.PhoneNumber, &p.CarrierName, &p.PLMN,
 		&p.MonthlyQuotaBytes, &p.ReserveBytes, &p.MonthStartDay, &p.CycleKey,
 		&p.UsedBytes, &p.LastCPEMonthTot, &p.CalibratedAt, &p.CalibratedNote,
 		&p.DismissedSMSID, &p.LastSeenAt, &p.CreatedAt,
@@ -209,7 +213,7 @@ func scanSIMProfile(row interface{ Scan(dest ...any) error }) (*SIMProfile, erro
 	return &p, nil
 }
 
-const simProfileCols = `iccid, profile_id, alias, carrier_name, plmn,
+const simProfileCols = `iccid, profile_id, alias, phone_number, carrier_name, plmn,
 	monthly_quota_bytes, reserve_bytes, month_start_day, cycle_key,
 	used_bytes, last_cpe_month_tot, calibrated_at, calibrated_note,
 	dismissed_sms_id, last_seen_at, created_at`
@@ -284,8 +288,8 @@ func (s *Store) SyncActiveSIM(now time.Time, iccid, carrierName, plmn string, cp
 			CreatedAt:         now.Unix(),
 		}
 		_, err = s.db.Exec(`INSERT INTO sim_profiles (`+simProfileCols+`)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.ICCID, p.ProfileID, p.Alias, p.CarrierName, p.PLMN,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.ICCID, p.ProfileID, p.Alias, p.PhoneNumber, p.CarrierName, p.PLMN,
 			p.MonthlyQuotaBytes, p.ReserveBytes, p.MonthStartDay, p.CycleKey,
 			p.UsedBytes, p.LastCPEMonthTot, p.CalibratedAt, p.CalibratedNote,
 			p.DismissedSMSID, p.LastSeenAt, p.CreatedAt,
@@ -408,6 +412,9 @@ func (s *Store) UpdateSIMProfile(now time.Time, activeICCID string, u SIMProfile
 	if u.Alias != nil {
 		p.Alias = strings.TrimSpace(*u.Alias)
 	}
+	if u.PhoneNumber != nil {
+		p.PhoneNumber = strings.TrimSpace(*u.PhoneNumber)
+	}
 	if u.MonthlyQuotaBytes != nil {
 		v := *u.MonthlyQuotaBytes
 		if v < 0 {
@@ -447,10 +454,10 @@ func (s *Store) UpdateSIMProfile(now time.Time, activeICCID string, u SIMProfile
 	}
 
 	_, err = s.db.Exec(`UPDATE sim_profiles
-		SET alias=?, monthly_quota_bytes=?, reserve_bytes=?, month_start_day=?, cycle_key=?,
+		SET alias=?, phone_number=?, monthly_quota_bytes=?, reserve_bytes=?, month_start_day=?, cycle_key=?,
 		    used_bytes=?, last_cpe_month_tot=?, calibrated_at=?, calibrated_note=?, dismissed_sms_id=?
 		WHERE iccid=?`,
-		p.Alias, p.MonthlyQuotaBytes, p.ReserveBytes, p.MonthStartDay, p.CycleKey,
+		p.Alias, p.PhoneNumber, p.MonthlyQuotaBytes, p.ReserveBytes, p.MonthStartDay, p.CycleKey,
 		p.UsedBytes, p.LastCPEMonthTot, p.CalibratedAt, p.CalibratedNote, p.DismissedSMSID,
 		p.ICCID,
 	)
@@ -507,4 +514,43 @@ func (s *Store) ListRecentInboxSMS(limit int) ([]SMSRecord, error) {
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+func ensureSIMProfileColumns(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(sim_profiles)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	hasPhone := false
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull int
+		var dflt sql.NullString
+		var pk int
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err == nil {
+			if strings.EqualFold(name, "phone_number") {
+				hasPhone = true
+			}
+		}
+	}
+	if !hasPhone {
+		if _, err := db.Exec(`ALTER TABLE sim_profiles ADD COLUMN phone_number TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RememberSIMPhoneIfEmpty caches a live CPE-reported phone number onto the SIM profile
+// when no phone number has been recorded yet, so future CPE reboots don't blank out the UI.
+func (s *Store) RememberSIMPhoneIfEmpty(iccid, phone string) error {
+	iccid = strings.TrimSpace(iccid)
+	phone = strings.TrimSpace(phone)
+	if iccid == "" || phone == "" {
+		return nil
+	}
+	_, err := s.db.Exec(`UPDATE sim_profiles SET phone_number = ? WHERE iccid = ? AND TRIM(phone_number) = ''`, phone, iccid)
+	return err
 }

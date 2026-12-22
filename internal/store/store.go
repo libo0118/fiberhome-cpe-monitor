@@ -101,6 +101,7 @@ func Open(path string) (*Store, error) {
 			iccid               TEXT PRIMARY KEY,
 			profile_id          TEXT UNIQUE NOT NULL,
 			alias               TEXT NOT NULL DEFAULT '',
+			phone_number        TEXT NOT NULL DEFAULT '',
 			carrier_name        TEXT NOT NULL DEFAULT '',
 			plmn                TEXT NOT NULL DEFAULT '',
 			monthly_quota_bytes INTEGER NOT NULL DEFAULT 0,
@@ -118,6 +119,10 @@ func Open(path string) (*Store, error) {
 	`); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("init schema: %w", err)
+	}
+	if err := ensureSIMProfileColumns(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate sim_profiles: %w", err)
 	}
 	_ = os.Chmod(path, 0o600)
 	return &Store{db: db}, nil

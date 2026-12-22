@@ -766,6 +766,11 @@
               </div>
             </div>
 
+            <div class="mf-field">
+              <div class="mf-label-row"><label for="tr-phone">本机号码（可选 · CPE 漏读时本地兜底）</label></div>
+              <input id="tr-phone" class="mf-field-input mf-mono" type="text" placeholder="留空则优先使用 CPE 读取值；可手动补填，如 13800138000" />
+            </div>
+
             <div class="mf-form-row2">
               <div class="mf-field">
                 <div class="mf-label-row"><label for="tr-quota-gb">月套餐总量 (GB)</label></div>
@@ -1022,15 +1027,20 @@
     }
 
     function renderSimCard(snap) {
+      const canEdit = !!(lastOverview && lastOverview.allow_web_settings);
+      const phoneVal = (snap.phone_number || '').trim();
+      const phoneHtml = phoneVal
+        ? esc(maskSecret(phoneVal))
+        : (canEdit ? `— <button class="mf-btn mf-btn-xs" style="margin-left:6px;padding:1px 7px;font-size:11px;" onclick="openTrafficModal('profile')">补填</button>` : '—');
       const kvSim = [
-        ['当前卡槽', snap.sim_slot || '—', false],
-        ['本机号码', maskSecret(snap.phone_number), true],
-        ['IMEI', maskSecret(snap.imei), true],
-        ['IMSI', maskSecret(snap.imsi), true],
-        ['ICCID', maskSecret(snap.iccid), true]
+        ['当前卡槽', esc(snap.sim_slot || '—'), false],
+        ['本机号码', phoneHtml, true],
+        ['IMEI', esc(maskSecret(snap.imei)), true],
+        ['IMSI', esc(maskSecret(snap.imsi)), true],
+        ['ICCID', esc(maskSecret(snap.iccid)), true]
       ];
-      document.getElementById('kv-sim').innerHTML = kvSim.map(([k, v, m]) =>
-        `<div class="mf-kv-row"><span class="mf-kv-k">${k}</span><span class="mf-kv-v ${m ? 'mf-mono' : ''}">${esc(v)}</span></div>`
+      document.getElementById('kv-sim').innerHTML = kvSim.map(([k, vHtml, m]) =>
+        `<div class="mf-kv-row"><span class="mf-kv-k">${k}</span><span class="mf-kv-v ${m ? 'mf-mono' : ''}">${vHtml}</span></div>`
       ).join('');
     }
 
@@ -1900,6 +1910,7 @@
       document.getElementById('cnt-sim-tab').textContent = sims.length;
       if (target) {
         document.getElementById('tr-alias').value = target.alias || '';
+        document.getElementById('tr-phone').value = target.phone_number || (target.is_active ? (snap.phone_number || '') : '');
         document.getElementById('tr-start-day').value = String(target.month_start_day || 1);
         document.getElementById('tr-quota-gb').value = target.monthly_quota_bytes > 0 ? Number(fmtGBNum(target.monthly_quota_bytes)) : '';
         document.getElementById('tr-reserve-gb').value = Number((Number(target.reserve_bytes || 0) / (1024 * 1024 * 1024)).toFixed(2));
@@ -1909,6 +1920,7 @@
         document.getElementById('tr-cpe-sync-box').style.display = target.is_active ? 'flex' : 'none';
       } else {
         document.getElementById('tr-alias').value = '';
+        document.getElementById('tr-phone').value = snap.phone_number || '';
         document.getElementById('tr-start-day').value = '1';
         document.getElementById('tr-quota-gb').value = '';
         document.getElementById('tr-reserve-gb').value = '1';
@@ -2078,6 +2090,7 @@
         const payload = {
           profile_id: editingProfileId,
           alias: document.getElementById('tr-alias').value.trim(),
+          phone_number: document.getElementById('tr-phone').value.trim(),
           monthly_quota_gb: quotaNum,
           reserve_gb: resStr === '' ? 1 : Number(resStr),
           month_start_day: Number(document.getElementById('tr-start-day').value) || 1,
